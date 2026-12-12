@@ -16,6 +16,16 @@ namespace {
 constexpr int kDof = 7;
 constexpr double kTorqueFloor = 1.0;  // Nm
 
+// Agreed after measuring, not guessed. The solver agreed on duration to
+// 2.4e-7 relative and on torque to 1.2e-2 Nm on the empty arm and
+// 3.3e-2 Nm at rated load, so these leave four times the headroom. A
+// torque passes on either count: the relative figure is meaningless
+// where the torque is near zero, and the absolute one where it is near
+// 300 Nm.
+constexpr double kDurationRelative = 1e-6;
+constexpr double kTorqueAbsolute = 0.1;      // Nm
+constexpr double kTorqueRelative = 1e-3;
+
 std::string repoFile(const std::string &relative) {
   return std::string(TAT_REPO_DIR) + "/" + relative;
 }
@@ -35,10 +45,9 @@ tat::RobotModel arm(double payload) {
 /// prototype had it. Nothing is fitted and nothing is rescaled here --
 /// the only thing left that could differ is the solver itself.
 ///
-/// No tolerance is asserted on the numbers. The point of this test is
-/// to produce the distribution so a tolerance can be chosen from it
-/// rather than guessed; what it does assert is that every trial solves,
-/// since a failure to solve is not a tolerance question.
+/// The distributions are printed as well as asserted: a tolerance that
+/// nobody looks at tells you only that it has not been crossed, and the
+/// numbers here moved by four orders of magnitude during the port.
 TEST(StrictParameterization, MatchesTheSolverOnTheProtypesOwnPath) {
   const tat::RobotModel empty_arm = arm(0.0);
   const tat::RobotModel loaded_arm = arm(7.0);
@@ -47,6 +56,7 @@ TEST(StrictParameterization, MatchesTheSolverOnTheProtypesOwnPath) {
   std::map<std::string, std::vector<double>> torque_errors, torque_absolute;
   std::vector<double> sample_time_errors;
   int trials = 0, mismatched_sample_counts = 0, failures = 0;
+  int duration_outside = 0, torque_outside = 0;
 
   for (const auto &trial_file : tat_test::trialFiles()) {
     const auto trial = tat_test::readJson(trial_file);
@@ -93,8 +103,16 @@ TEST(StrictParameterization, MatchesTheSolverOnTheProtypesOwnPath) {
 
     const double expected_duration =
         parameterization.at("toppra_duration_sec").to_number<double>();
-    duration_errors.push_back(tat_test::relativeError(
-        result.solver_duration, expected_duration, 1e-9));
+    const double duration_error = tat_test::relativeError(
+        result.solver_duration, expected_duration, 1e-9);
+    duration_errors.push_back(duration_error);
+    if (duration_error > kDurationRelative) {
+      ++duration_outside;
+      ADD_FAILURE() << trial_file << ": TOPP-RA duration ours "
+                    << result.solver_duration << " theirs "
+                    << expected_duration << ", relative error "
+                    << duration_error;
+    }
     duration_absolute.push_back(
         std::abs(result.solver_duration - expected_duration));
 
@@ -128,7 +146,16 @@ TEST(StrictParameterization, MatchesTheSolverOnTheProtypesOwnPath) {
           const double reference = expected[axis].to_number<double>();
           torque_errors[which].push_back(
               tat_test::relativeError(tau(axis), reference, kTorqueFloor));
-          torque_absolute[which].push_back(std::abs(tau(axis) - reference));
+          const double absolute = std::abs(tau(axis) - reference);
+          torque_absolute[which].push_back(absolute);
+          if (absolute > kTorqueAbsolute &&
+              torque_errors[which].back() > kTorqueRelative) {
+            ++torque_outside;
+            if (torque_outside < 5)
+              ADD_FAILURE() << trial_file << " " << which << " sample " << row
+                            << " axis " << axis << ": ours " << tau(axis)
+                            << " theirs " << reference << " Nm";
+          }
         }
       }
     }
@@ -152,8 +179,13 @@ TEST(StrictParameterization, MatchesTheSolverOnTheProtypesOwnPath) {
   tat_test::report("torque at 7 kg, absolute (Nm)",
                    tat_test::describe(torque_absolute["rated_load"]));
 
+  std::printf("[strict] %d durations and %d torques outside the agreed "
+              "tolerance\n", duration_outside, torque_outside);
   EXPECT_EQ(failures, 0);
   EXPECT_EQ(trials, 180);
+  EXPECT_EQ(duration_outside, 0);
+  EXPECT_EQ(torque_outside, 0);
+  EXPECT_EQ(mismatched_sample_counts, 0);
 }
 
 }  // namespace
