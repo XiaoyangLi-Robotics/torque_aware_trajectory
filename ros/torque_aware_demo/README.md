@@ -261,8 +261,9 @@ plan.
 **Torque, and only torque.** Collisions are checked by MoveIt's own
 `ValidateSolution` adapter, which comes after this one in
 `config/ompl_planning.yaml` and checks every waypoint of the timed
-trajectory against the live planning scene. The graze in the recorded
-live run (see "The live run") was caught by it, not by this plugin.
+trajectory against the live planning scene. The grazes seen in live
+runs made while this was being set up (see "The live run") were caught
+by it, not by this plugin; the recorded run had none.
 
 The core library also has a trajectory-level collision recheck -- the
 prototype's, aligned against its PyBullet results -- and it is
@@ -279,8 +280,9 @@ What that leaves: `ValidateSolution` checks the waypoints, which are
 much more finely before timing, but the timed trajectory follows a
 spline through that path rather than the straight segments OMPL
 checked. A finer check between samples, done against MoveIt's own
-scene rather than the library's, would close that gap; it is not done
-here.
+scene rather than the library's, would close that gap. It is not done
+here, and is the first item under "Future work" in the top-level
+README.
 
 ## The scene
 
@@ -314,7 +316,7 @@ library's copy, with three changes and no others:
 1. **`package://` mesh URIs.** PyBullet resolves `meshes/link_0.stl`
    against the directory the URDF came from. MoveIt and RViz resolve
    URIs, so a bare relative path becomes a URL whose host is `meshes`,
-   and nothing loads. This is why stage 3 could not show anything.
+   and nothing loads.
 2. **The real velocity and effort limits** in place of the
    placeholders. pybullet_data's URDF gives all seven joints 10 rad/s
    and 300 Nm. Leaving that would hand TOTG a velocity limit nearly six
