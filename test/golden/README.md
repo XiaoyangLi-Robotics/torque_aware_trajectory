@@ -93,3 +93,29 @@ builds, or a step that happens outside the solver:
 the prototype's own `results/raw/torque_rate/`, trial by trial and column
 by column. Wall-clock columns are excluded -- they measure the machine,
 not the computation. Everything else has to be identical, and is.
+
+## The scene file carries the rules, not just the geometry
+
+`scene.json` records three things the C++ side would otherwise have to
+repeat as constants, and would then be free to get wrong:
+
+* `pybullet_link_dynamics` -- the mass and inertia PyBullet actually
+  used for every link, at each payload. It is not what the URDF says;
+  see the repository README.
+* `ground_plane` -- pybullet_data's `plane.urdf` is a 200 x 200 x 10 m
+  box whose top face is z = 0, not a half space. It is an obstacle in
+  every trial, and it is the nearest one for most configurations, so a
+  clearance number computed without it is not comparable.
+* `feasibility` -- the arguments the experiment gave its feasibility
+  checker: a 30 mm safety distance, a 0.5 m query distance beyond which
+  a pair is not considered at all, self-collision on, the 21
+  non-adjacent link pairs it checks, and the base link being exempt
+  from the ground it stands on. A sample is infeasible if a joint is
+  outside its limits, if any obstacle distance is at or below zero, if
+  the smallest one is below the safety distance, or if any of those
+  link pairs touch.
+
+Distances in these files are PyBullet's, which means they are short by
+up to the millimetre it adds to every convex mesh. The repository README
+measures that; the tests assert it as a bound rather than absorbing it
+into a tolerance.

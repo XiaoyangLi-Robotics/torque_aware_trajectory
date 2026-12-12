@@ -792,9 +792,68 @@ def describe_scene(scenarios):
             "note": "a point mass on a fixed joint, as an extra URDF link "
                     "(src/constraints/payload_model.py)",
         },
+        # The ground is an obstacle too, and not a thin one: plane.urdf
+        # is a 200 x 200 x 10 m box whose top face is the z = 0 plane.
+        # Recorded from the loaded body rather than transcribed, and
+        # with the convention stated, because getCollisionShapeData
+        # reports full side lengths while createCollisionShape takes
+        # half extents.
+        "ground_plane": ground_plane(env.plane_id),
+        # What the experiment asked of its feasibility checker. These
+        # are the arguments scripts/validation/torque_feasibility_rate.py
+        # passes; the values here are read back off the constructed
+        # checker, so they are what it ran with.
+        "feasibility": feasibility_settings(robot_id, robot),
     }
     env.disconnect()
     return scene
+
+
+def ground_plane(plane_id):
+    import pybullet as p
+
+    shape = p.getCollisionShapeData(plane_id, -1)[0]
+    position, orientation = p.getBasePositionAndOrientation(plane_id)
+    if int(shape[2]) != p.GEOM_BOX:
+        raise RuntimeError("the ground plane is no longer a box; the C++ "
+                           "side models it as one")
+    return {
+        "shape": "box",
+        "full_size_m": [float(v) for v in shape[3]],
+        "center_m": [float(position[index]) + float(shape[5][index])
+                     for index in range(3)],
+        "body_orientation_xyzw": [float(v) for v in orientation],
+        "local_frame_orientation_xyzw": [float(v) for v in shape[6]],
+        "note": "pybullet_data plane.urdf: a box, not a half space. The "
+                "size is the full side length, as getCollisionShapeData "
+                "reports it.",
+    }
+
+
+def feasibility_settings(robot_id, robot):
+    from src.constraints.feasibility_checker import FeasibilityChecker
+
+    checker = FeasibilityChecker(
+        robot_id, robot.movable_joints, robot.lower_limits, robot.upper_limits,
+        obstacle_ids=[], check_self_collision=True, safety_distance=0.03,
+        clearance_query_distance=0.5,
+    )
+    return {
+        "safety_distance_m": float(checker.safety_distance),
+        "clearance_query_distance_m": float(checker.clearance_query_distance),
+        "check_self_collision": bool(checker.check_self_collision),
+        "self_collision_pairs": [[int(a), int(b)]
+                                 for a, b in checker.self_collision_pairs],
+        "ground_plane_ignored_links": [-1],
+        "note": "from scripts/validation/torque_feasibility_rate.py. A "
+                "sample is infeasible if a joint is outside its limits, if "
+                "any obstacle distance is <= 0, if the smallest obstacle "
+                "distance is below the safety distance, or if any "
+                "non-adjacent pair of links touches. A pair further apart "
+                "than the query distance is not considered at all, so a "
+                "configuration with nothing nearby has no clearance "
+                "number rather than a large one.",
+    }
 
 
 def versions(v1_root):

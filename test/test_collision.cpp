@@ -2,9 +2,13 @@
 
 #include <cmath>
 #include <cstdio>
+#include <iomanip>
 #include <map>
 #include <string>
 #include <vector>
+
+#include <cstdlib>
+#include <fstream>
 
 #include "golden.hpp"
 #include "tat/collision_checker.hpp"
@@ -14,6 +18,17 @@ namespace {
 
 constexpr int kDof = 7;
 
+/// PyBullet inflates every convex-mesh collision shape by a millimetre
+/// and reports distances to the inflated shape. Measured, not inferred:
+/// on a cube at four separations, through both createCollisionShape and
+/// loadURDF, its reported distance was short by 1.000e-3 m every time,
+/// while box against box was exact. Our hulls match the ones PyBullet
+/// simulates to 34 um (support function over 4000 directions), and
+/// coal's mesh-to-box distance is exact to 1e-11 on the same cube, so
+/// the margin is the whole of the free-space difference. The extra 5%
+/// covers the hull difference.
+constexpr double kBulletConvexMargin = 1.05e-3;
+
 std::string repoFile(const std::string &relative) {
   return std::string(TAT_REPO_DIR) + "/" + relative;
 }
@@ -22,15 +37,23 @@ std::string repoFile(const std::string &relative) {
 /// reported for the same 200 configurations in each of the three
 /// scenes.
 ///
-/// No tolerance is asserted. There is a known reason for the two to
-/// disagree and the point of this test is to measure it: PyBullet
-/// collides a dynamic body using the convex hull of each link's mesh,
-/// while coal here uses the mesh itself. The hull contains the mesh, so
-/// PyBullet's distances can only be the smaller ones, and only where
-/// the nearest part of a link is a concavity. coal in this install was
-/// built without qhull -- its convexHull entry point is declared in the
-/// headers but absent from the library -- so hulls are not available to
-/// match it exactly.
+/// Three things are asserted, and nothing is asserted about the fourth:
+///
+///   * where both sides see clearance, ours is larger than PyBullet's
+///     by more than nothing and no more than its collision margin;
+///   * where the two disagree about whether a link is touching, our
+///     clearance is inside that margin, which is the only way the
+///     disagreement can arise;
+///   * where both see penetration, the depths are reported and not
+///     bounded. Penetration depth is defined by each engine's own
+///     recovery search rather than by the geometry, and the two differ
+///     by centimetres. What a certification needs from a penetrating
+///     sample is its sign, and that is asserted above.
+///
+/// The hulls themselves are ours, computed offline by
+/// tools/make_collision_hulls.py, because coal in this install was
+/// built without qhull: convexHull is declared in its headers and
+/// absent from the library.
 TEST(Collision, AgainstThePrototypesDistances) {
   const auto scene = tat_test::readJson("scene.json");
   const auto configurations = tat_test::readCsv("collision_configurations.csv");
@@ -50,9 +73,22 @@ TEST(Collision, AgainstThePrototypesDistances) {
     samples[static_cast<int>(configurations.number(row, "sample"))] = q;
   }
 
+  // Set TAT_COLLISION_DUMP to a path to get every compared row out as
+  // CSV; the distribution below is a summary and the rows are what you
+  // need when it moves.
+  const char *dump_path = std::getenv("TAT_COLLISION_DUMP");
+  std::ofstream dump;
+  if (dump_path != nullptr) {
+    dump.open(dump_path);
+    dump << "scenario,sample,link,ours,theirs\n";
+  }
   std::vector<double> differences, signed_differences;
   std::map<std::string, std::vector<double>> per_scene;
+  std::map<int, std::vector<double>> per_link;
   int rows_compared = 0, missing = 0, sign_disagreements = 0;
+  int free_rows = 0, free_outside_margin = 0;
+  std::vector<double> penetration_differences;
+  std::vector<std::string> sign_rows;
 
   for (const auto &entry : scene.at("scenarios").as_array()) {
     const std::string name(entry.at("name").as_string());
@@ -65,7 +101,9 @@ TEST(Collision, AgainstThePrototypesDistances) {
       }
       obstacles.push_back(obstacle);
     }
-    const tat::CollisionChecker checker(arm, obstacles);
+    const tat::CollisionChecker checker(
+        arm, obstacles,
+        repoFile("models/kuka_iiwa/model_convex_collision.urdf"));
 
     // Our distances for every sample, once.
     std::map<int, std::map<int, double>> ours;
@@ -86,7 +124,35 @@ TEST(Collision, AgainstThePrototypesDistances) {
       differences.push_back(std::abs(found->second - theirs));
       signed_differences.push_back(found->second - theirs);
       per_scene[name].push_back(std::abs(found->second - theirs));
-      if ((found->second > 0.0) != (theirs > 0.0)) ++sign_disagreements;
+      per_link[link].push_back(found->second - theirs);
+      if (dump.is_open())
+        dump << name << "," << sample << "," << link << ","
+             << std::setprecision(17) << found->second << "," << theirs
+             << "\n";
+      const double difference = found->second - theirs;
+      if ((found->second > 0.0) != (theirs > 0.0)) {
+        ++sign_disagreements;
+        sign_rows.push_back(
+            name + " sample " + std::to_string(sample) + " link " +
+            std::to_string(link) + ": ours " + std::to_string(found->second) +
+            " theirs " + std::to_string(theirs));
+        if (std::abs(found->second) > kBulletConvexMargin)
+          ADD_FAILURE() << name << " sample " << sample << " link " << link
+                        << ": the two disagree on contact and our clearance, "
+                        << found->second
+                        << " m, is too large for the margin to explain it";
+      } else if (theirs > 0.0) {
+        ++free_rows;
+        if (difference <= 0.0 || difference > kBulletConvexMargin) {
+          ++free_outside_margin;
+          ADD_FAILURE() << name << " sample " << sample << " link " << link
+                        << ": ours " << found->second << " theirs " << theirs
+                        << ", difference " << difference
+                        << " m is outside the margin";
+        }
+      } else {
+        penetration_differences.push_back(difference);
+      }
     }
   }
 
@@ -99,8 +165,21 @@ TEST(Collision, AgainstThePrototypesDistances) {
   for (auto &scene_rows : per_scene)
     tat_test::report("  " + scene_rows.first + ", absolute (m)",
                      tat_test::describe(scene_rows.second));
+  for (auto &link_rows : per_link)
+    tat_test::report("  link " + std::to_string(link_rows.first) +
+                         ", ours minus theirs (m)",
+                     tat_test::describe(link_rows.second));
+
+  tat_test::report("where both penetrate, ours minus theirs (m)",
+                   tat_test::describe(penetration_differences));
+  std::printf("[collision] %d rows where both see clearance, %d outside the "
+              "margin; %zu rows where penetration depth is compared and not "
+              "bounded\n", free_rows, free_outside_margin,
+              penetration_differences.size());
+  for (const auto &row : sign_rows) std::printf("    %s\n", row.c_str());
 
   EXPECT_GT(rows_compared, 4000);
+  EXPECT_EQ(free_outside_margin, 0);
 }
 
 /// The recheck itself: a straight move between two configurations that
@@ -127,7 +206,9 @@ TEST(Collision, CatchesAnObstacleBetweenTwoSamples) {
     }
     obstacles.push_back(obstacle);
   }
-  const tat::CollisionChecker checker(arm, obstacles);
+  const tat::CollisionChecker checker(
+        arm, obstacles,
+        repoFile("models/kuka_iiwa/model_convex_collision.urdf"));
 
   std::vector<Eigen::VectorXd> clear;
   for (std::size_t row = 0; row < configurations.rows.size(); ++row) {

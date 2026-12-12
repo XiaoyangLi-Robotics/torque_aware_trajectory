@@ -15,8 +15,9 @@ inside a standard planning pipeline instead of beside one.
 
 Status: **stage 2** -- the core library computes what the prototype
 computed. On the prototype's own 180 trials the two agree on trajectory
-duration to 1.8e-5 relative, on required torque to 3.3e-5 relative, and
-on all 360 certification verdicts. No ROS layer yet.
+duration to 1.8e-5 relative, on required torque to 3.3e-5 relative, on
+all 360 torque certification verdicts, and on all 180 trajectory-level
+collision verdicts. No ROS layer yet.
 
 ## Layout
 
@@ -123,15 +124,67 @@ suggests. They are the reason the golden data exists.
    trials, so the last bit decides whether a waypoint is inserted. The
    length is summed explicitly, in index order.
 
-## Where the port is not yet equal to the prototype
+## Obstacle distance: PyBullet's millimetre
 
-**Obstacle distance.** PyBullet collides a dynamic body using the convex
-hull of each link's mesh; coal here uses the mesh itself. Our distances
-are therefore never smaller: over the 4800 recorded distances the median
-difference is 0.77 mm and the largest is 188 mm, and 4 of them disagree
-on whether a link is touching at all. Larger distances are the
-optimistic direction, so this is not safe to leave as it is. coal in
-this install was built without qhull -- `convexHull` is declared in its
-headers and absent from the library -- so the fix is either hulls
-computed offline and vendored as meshes, or a margin derived from the
-measurement above. Not decided yet.
+The prototype's distances come from PyBullet, and PyBullet does two
+things to them that have to be accounted for before the two sides can be
+compared at all.
+
+**It collides the convex hull of each link's mesh**, not the mesh: it
+has no concave collision for a moving body. coal uses whatever mesh it
+is handed, so the hulls are computed offline by
+tools/make_collision_hulls.py with scipy's ConvexHull (qhull) and
+committed under models/kuka_iiwa/meshes/convex/, with
+model_convex_collision.urdf pointing at them. Those hulls match the ones
+PyBullet simulates to **34 um**, measured as the largest difference of
+the two support functions over 4000 directions.
+
+**It inflates every convex-mesh shape by a millimetre** and reports the
+distance to the inflated shape. Measured rather than inferred: on a cube
+at four separations, through both createCollisionShape and loadURDF,
+PyBullet's reported distance was short by 1.000e-3 m every time, while
+box against box was exact to the last bit. coal's own mesh-to-box
+distance is exact to 1e-11 on the same cube.
+
+So in free space our distances are larger than PyBullet's by more than
+nothing and no more than a millimetre -- over the 4510 recorded rows
+where both sides see clearance, by 0.26 to 1.00 mm, median 0.74 mm. That
+is asserted as a bound rather than smoothed over with a tolerance. Two
+of the 4800 rows disagree about whether a link is touching at all, and
+both have less than half a millimetre of real clearance, so the
+millimetre decides them.
+
+**Penetration depth is not compared.** On the 288 rows where both sides
+agree a link is inside an obstacle, the depths differ by a median of
+29 mm and up to 199 mm. Each engine recovers a depth with its own
+search rather than reading it off the geometry, and nothing in a
+certification depends on the number: what matters is the sign, which is
+asserted.
+
+
+## How fast it is, and against what
+
+The prototype's benchmark CSVs time its planners, not its time
+parameterization, so there was nothing recorded to compare against.
+tools/time_python_parameterization.py and benchmark/ replay the same 180
+paths with the same limits, and time the same span of work on each side:
+prepare the path, fit the spline, build the constraints, solve, rescale
+and sample.
+
+Best of three runs each, 180 trials:
+
+| condition | the prototype | this library |
+| --- | --- | --- |
+| all 180 | 57.0 ms | 26.7 ms |
+| no torque constraint | 41.4 ms | 7.2 ms |
+| torque, empty | 72.2 ms | 29.8 ms |
+| torque, 7 kg | 62.5 ms | 31.0 ms |
+
+**That is 2.1x overall, and it is a cross-environment measurement**: the
+prototype ran on Windows with PyBullet's inverse dynamics, this library
+under WSL2 with pinocchio's, on the same machine but not in the same
+environment. Treat it as an order of magnitude, not a benchmark. The
+honest reading is that most of the prototype's time is already inside
+compiled code -- toppra's solver and scipy's spline -- so there was not
+an order of magnitude to win, and without a torque constraint, where the
+Python layer does the most per gridpoint, the gap is 5.8x.
