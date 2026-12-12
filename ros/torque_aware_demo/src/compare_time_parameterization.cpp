@@ -59,6 +59,10 @@ struct Outcome {
   bool planned = false;
   int path_points = 0;
   Timing totg, ours;  ///< both at the selection payload
+  /// Ours with the torque recheck turned off, on the same path: what
+  /// the recheck costs, measured rather than estimated. Not part of the
+  /// selection rule, which is stated for the plugin as shipped.
+  Timing plain;
   double difference = 0.0;
   /// The path the two timings above were measured on. Kept rather than
   /// replanned: the planner is randomised, so a second call would
@@ -259,6 +263,8 @@ int main(int argc, char **argv) {
         "default_planning_response_adapters/AddTimeOptimalParameterization");
     const auto ours = adapters.createUniqueInstance(
         "torque_aware_trajectory_ros/TorqueAwareTimeParameterization");
+    const auto plain = adapters.createUniqueInstance(
+        "torque_aware_trajectory_ros/TorqueAwareTimeParameterization");
     // "stock", not "totg": the plugin's own parameters are declared
     // under a totg. prefix within whatever namespace it is given, so
     // initializing it as "totg" would ask for totg.totg.resample_dt.
@@ -266,17 +272,20 @@ int main(int argc, char **argv) {
     // its curve comes out sampled five times more coarsely than ours.
     totg->initialize(node, "stock");
     ours->initialize(node, "torque_aware");
+    plain->initialize(node, "torque_aware_plain");
 
     // The payload is a runtime parameter, so switching loads is a
     // parameter set and not a restart. The plots below rely on it.
     const auto setPayload = [&node, &log](double kilograms) {
-      const auto result =
-          node->set_parameter(rclcpp::Parameter("torque_aware.payload_kg",
-                                                kilograms));
-      if (!result.successful)
-        throw std::runtime_error("the adapter refused a payload of " +
-                                 std::to_string(kilograms) + " kg: " +
-                                 result.reason);
+      for (const char *name :
+           {"torque_aware.payload_kg", "torque_aware_plain.payload_kg"}) {
+        const auto result =
+            node->set_parameter(rclcpp::Parameter(name, kilograms));
+        if (!result.successful)
+          throw std::runtime_error(std::string("the adapter refused ") +
+                                   name + " = " + std::to_string(kilograms) +
+                                   ": " + result.reason);
+      }
       RCLCPP_INFO(log, "payload is now %.3f kg, with no restart", kilograms);
     };
 
@@ -288,7 +297,8 @@ int main(int argc, char **argv) {
     table << "scenario,trial,planned,path_points,totg_duration_s,"
              "ours_duration_s,difference_s,totg_max_utilization,"
              "ours_max_utilization,totg_accepted,ours_accepted,"
-             "selected\n";
+             "selected,plain_duration_s,plain_max_utilization,"
+             "plain_accepted\n";
     table.precision(9);
 
     std::ofstream chosen(output_dir / "demo_queries.yaml");
@@ -334,6 +344,8 @@ int main(int argc, char **argv) {
                             selection_payload, nullptr);
         outcome.ours = time(*ours, planning_scene, request, planned, certifier,
                             selection_payload, nullptr);
+        outcome.plain = time(*plain, planning_scene, request, planned,
+                             certifier, selection_payload, nullptr);
         outcome.difference = outcome.ours.duration - outcome.totg.duration;
         outcomes.push_back(outcome);
       }
@@ -369,7 +381,10 @@ int main(int argc, char **argv) {
               << outcome.ours.max_utilization << ","
               << (outcome.totg.ok ? "yes" : "no") << ","
               << (outcome.ours.ok ? "yes" : "no") << ","
-              << (&outcome == selected ? "yes" : "no") << "\n";
+              << (&outcome == selected ? "yes" : "no") << ","
+              << outcome.plain.duration << ","
+              << outcome.plain.max_utilization << ","
+              << (outcome.plain.ok ? "yes" : "no") << "\n";
       }
       RCLCPP_INFO(log,
                   "%s: %zu of %zu planned, median difference %.4f s, "

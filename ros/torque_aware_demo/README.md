@@ -7,14 +7,16 @@ question with something you can run:
 **What does MoveIt's own time parameterization do with a 7 kg payload,
 and what does this one do instead?**
 
-The short answer, measured on sixty planned paths:
+The short answer, from five runs of a sixty-path sweep -- 300 planned
+paths, each timed both ways:
 
 | | MoveIt TOTG | torque-aware |
 | --- | --- | --- |
-| trajectories asking more than an axis can deliver, at 7 kg | **58 of 60** | 2 of 60 |
-| worst case | **4.1x the limit** | 1.003x the limit |
-| those cases handed on to a controller | **all 58** | none: the response is failed |
-| median duration, relative to TOTG | 1.00 | 1.05 – 1.11 |
+| trajectories asking more than an axis can deliver, at 7 kg | **289 of 300** | 0 of 300 |
+| worst case | **4.9x the limit** | 0.9998x the limit |
+| median duration, relative to TOTG, per run | 1.00 | 1.08 – 1.10 |
+
+The run-by-run table is under "It does not repeat exactly", below.
 
 MoveIt is not doing anything wrong. TOTG is time-optimal under velocity
 and acceleration limits, and it is given exactly the same ones. It has
@@ -66,20 +68,31 @@ both peak utilizations — so the choice can be checked against the
 distribution rather than taken on trust.
 
 The chosen queries are in `config/demo_queries.yaml`, written by the
-measurement run and committed. On the recorded run they are:
+measurement run and committed. The recorded run in `results/` is the
+first of the five below -- the first, not the best-looking. On it:
 
 | scene | trial | TOTG | ours | peak torque, TOTG | peak torque, ours |
 | --- | --- | --- | --- | --- | --- |
-| single_box | 9 | 1.362 s | 1.399 s | **179%** | 99.8% |
-| large_box | 6 | 0.911 s | 1.002 s | **239%** | 97.9% |
-| narrow_passage | 9 | 0.830 s | 0.903 s | **214%** | 99.9% |
+| single_box | 7 | 0.702 s | 0.740 s | **197%** | 99.9% |
+| large_box | 4 | 1.331 s | 1.434 s | **141%** | 96.4% |
+| narrow_passage | 15 | 1.689 s | 1.796 s | **224%** | 97.3% |
 
-Unloaded, on the same three paths, the two agree to within a few
-percent of limit (55.0 against 41.2, 87.6 against 83.5, 87.5 against
-84.5) and the durations differ by 2 to 5%. That is the sanity check:
-an empty arm leaves a dynamics model much less to find.
+Unloaded, on the same three paths, neither comes near a limit: peaks of
+93.7 against 92.9%, 39.9 against 36.7% and 73.2 against 82.6% (TOTG
+first), with ours 0.4 to 8% slower. That is what an empty arm should
+look like.
 
-### Why they are committed rather than recomputed
+One thing in those numbers looks wrong and is not new: on large_box
+ours is slightly *slower* unloaded (1.441 s) than loaded (1.434 s). The
+solver's own answers are in the expected order -- 1.373 s unloaded,
+1.390 s loaded -- and the rescaling after it, which is the prototype's
+and is kept for alignment, stretched the first by 4.9% and the second
+by 3.2%. A looser torque constraint lets the solver press harder on
+acceleration, and the rescaler then charges more for the spline peaks
+between its gridpoints. The final duration is therefore not monotone
+in the payload, by a fraction of a percent.
+
+### It does not repeat exactly
 
 **This measurement does not repeat exactly, and the reason is worth
 stating rather than hiding.** `ompl::RNG::setSeed` is called before
@@ -92,11 +105,6 @@ on the same seed:
 * the median trajectory duration moved by 5.2%, the worst by 235%;
 * the rule picked the same query in one scene of three.
 
-What does not move is the conclusion. Across every run made of this
-sweep, the stock timing was over an actuator limit on 58 of 60 paths
-and the torque-aware timing on 0 to 5 -- never by more than 5%, and
-always refused when it happened.
-
 Most of this is MoveIt's path simplification pass, which is handed a
 wall-clock budget and so does more shortening on an idle machine than a
 busy one. Turning it off (`simplify_solutions: false`) does not fix it
@@ -105,11 +113,30 @@ left on, because it is what a stock MoveIt does and that is what this
 compares against.
 
 What this costs: a reader cannot rerun the tool and expect the same
-three queries. What it does not cost: the comparison itself. Both
-methods are always handed the **same** path within a run, so every row
-of the table is an apples-to-apples pair, and the conclusion — 58 of 60
-over the limit, worst case 4.1x — is stable across every run made of
-it.
+three queries. What it does not cost is the comparison. Both methods
+are always handed the **same** path within a run, so every row is a
+like-for-like pair; and the conclusion holds in every run, which is a
+claim that needs a table rather than an adjective. Five runs of the
+same command, same seed, same configuration, one after another
+(`results/sweep/run_1.csv` to `run_5.csv`, sixty rows each):
+
+| run | TOTG over the limit | TOTG worst | ours over the limit | ours worst | ours refused | median ours / TOTG |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 58 of 60 | 4.115x | 0 of 60 | 0.9998x | 0 | 1.099 |
+| 2 | 58 of 60 | 4.115x | 0 of 60 | 0.9992x | 0 | 1.086 |
+| 3 | 58 of 60 | 4.377x | 0 of 60 | 0.9992x | 0 | 1.089 |
+| 4 | 58 of 60 | 4.215x | 0 of 60 | 0.9992x | 0 | 1.097 |
+| 5 | 57 of 60 | 4.932x | 0 of 60 | 0.9996x | 0 | 1.077 |
+
+Per scene the median ratio ranged 1.039 – 1.053 on single_box, 1.083 –
+1.111 on large_box and 1.091 – 1.106 on narrow_passage. The query the
+rule picked was the same in all five runs only on single_box, and even
+there not every time (trial 7 in four runs, 9 in one).
+
+"Over the limit" is not the adapter grading itself: each finished
+trajectory is read back out of the `RobotTrajectory` MoveIt would
+execute and run through inverse dynamics again, independently, at the
+same payload.
 
 ## Why the comparison is fair
 
@@ -131,10 +158,8 @@ TOTG works from, and the URDF's own `<limit>` elements.
 The torque column is the one TOTG has no use for. That is the point.
 
 Both are also asked for the full limits: `max_velocity_scaling_factor`
-and `max_acceleration_scaling_factor` are 1.0 in every request. (A
-limitation worth knowing: the torque-aware adapter currently ignores
-those scaling factors. At 1.0 it makes no difference; at anything else
-it would.)
+and `max_acceleration_scaling_factor` are 1.0 in every request. Both
+adapters honour other values; see "Scaling factors" below.
 
 **The same path.** The pipeline the measurement plans with has *no*
 time parameterization in it at all (`config/ompl_raw.yaml`). The
@@ -169,6 +194,93 @@ certified against a load nobody asked for.
 
 Models are cached per payload, keyed to the gram, so alternating
 between 0 and 7 kg costs one model build each and nothing after that.
+
+## The torque recheck
+
+TOPP-RA enforces the torque constraint at its own gridpoints. The
+rescaling after it -- the prototype's, kept for alignment -- stretches
+time until the samples actually returned respect the velocity and
+acceleration limits, and does not look at torque again. A sample that
+falls between two gridpoints can come out over.
+
+So the plugin checks torque once more, on the samples it is about to
+hand back, and if an axis is over it slows the whole trajectory down
+and checks again (`torque_recheck`, default on;
+`torque_recheck_max_iterations`, default 8). The step is solved rather
+than guessed. Under a time scale *s* the path does not move, so gravity
+does not either, while inertia and the Coriolis terms -- both quadratic
+in the time derivative -- divide by *s*²:
+
+    tau(s) = g + (tau - g) / s^2
+
+which gives the *s* that puts the worst sample exactly on its limit.
+Resampling moves the samples, so another pass is sometimes needed.
+
+That same equation is why it cannot rescue everything, and must not
+look as if it can. If gravity alone takes an axis past its limit
+somewhere on the path, no *s* exists; the plugin says so and fails the
+response, without iterating.
+
+In the library the recheck is **off** by default, and the alignment
+tests against the prototype are unchanged: the prototype does not do
+it, and those tests compare durations to 1e-4.
+
+What it costs, measured on the same paths by running the plugin a
+second time with it off (the `plain_*` columns of the sweep CSVs):
+
+| run | over without it | worst without it | lengthened | median lengthening | largest | shortened |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 4 of 60 | 1.088x | 4 | 1.88% | 4.63% | 0 |
+| 2 | 2 of 60 | 1.011x | 2 | 0.72% | 1.06% | 0 |
+| 3 | 3 of 60 | 1.011x | 3 | 0.39% | 0.74% | 0 |
+| 4 | 6 of 60 | 1.018x | 6 | 0.33% | 0.95% | 0 |
+| 5 | 4 of 60 | 1.032x | 4 | 1.14% | 3.79% | 0 |
+
+It touches only the paths that were over -- 19 of 300 -- and leaves
+the other 281 bit-for-bit as they were. Without it those 19 would
+have been refused; with it they are delivered, at most 4.6% slower.
+
+## Scaling factors
+
+`max_velocity_scaling_factor` and `max_acceleration_scaling_factor` on
+the request scale the velocity and acceleration limits the plugin
+times with, as they do for MoveIt's own adapters. `MoveGroupInterface`
+sets them from `setMaxVelocityScalingFactor` and
+`setMaxAccelerationScalingFactor`.
+
+They do not scale the torque limits. Those are the hardware's, not a
+caller's to relax, and because they are left alone a slower request is
+never harder to certify than a faster one -- which is tested.
+
+A factor outside (0, 1] is a mistake in the request. As MoveIt's stock
+adapters do, the plugin warns and uses 1.0 rather than refusing the
+plan.
+
+## What the plugin checks, and what it leaves to MoveIt
+
+**Torque, and only torque.** Collisions are checked by MoveIt's own
+`ValidateSolution` adapter, which comes after this one in
+`config/ompl_planning.yaml` and checks every waypoint of the timed
+trajectory against the live planning scene. The graze in the recorded
+live run (see "The live run") was caught by it, not by this plugin.
+
+The core library also has a trajectory-level collision recheck -- the
+prototype's, aligned against its PyBullet results -- and it is
+deliberately not offered here. It works on its own description of the
+scene: boxes and convex hulls, built from a file. A `move_group`'s
+scene is whatever was published to it, including meshes and octomaps
+the library cannot represent. Running both would put two descriptions
+of the same cell in the pipeline, able to disagree, with no way to say
+which one was right. MoveIt's is the one the rest of the system
+believes, so it is the one that checks.
+
+What that leaves: `ValidateSolution` checks the waypoints, which are
+20 ms apart, and not the motion between them. OMPL checked the path
+much more finely before timing, but the timed trajectory follows a
+spline through that path rather than the straight segments OMPL
+checked. A finer check between samples, done against MoveIt's own
+scene rather than the library's, would close that gap; it is not done
+here.
 
 ## The scene
 
@@ -227,7 +339,8 @@ config/demo_queries.yaml           GENERATED by the measurement; committed
 src/compare_time_parameterization  the measurement
 src/run_demo                       drives the live move_group
 scripts/plot_torque_utilization.py the figures
-results/                           the recorded run: tables, curves, PNGs
+results/                           the recorded run (run 1): tables, curves, PNGs
+results/sweep/run_1..5.csv         all five sweeps, sixty rows each
 results/move_group_run.log         the recorded live run, every node's output
 results/rviz_demo.gif              the recording above
 ```
@@ -243,11 +356,15 @@ driver that adds each scene to the planning scene, sets the payload on
 the running `move_group`, and plans and executes.
 
 The recorded run is in `results/move_group_run.log`: three scenes, two
-payloads each, twelve executed motions, the adapter invoked on eleven
-plans (the twelfth is the one it retried). The launch brings itself
-down when the driver is finished.
+payloads each, twelve requests to `move_group`, eleven of which needed
+a plan -- the first is a move to the start pose with the arm already
+standing there, since the mock hardware starts at that configuration,
+and `move_group` completes it without planning. The adapter ran on all
+eleven, with the torque recheck on; none of them came out over a
+limit, so it had nothing to do. No retries were needed. The launch
+brings itself down when the driver is finished.
 
-Two things that run showed up and are worth naming.
+Two things the first live runs showed up are worth naming.
 
 **MoveIt validates the retimed trajectory more finely than the planner
 checked the path.** OMPL checks motion segments at
@@ -259,7 +376,8 @@ pass the first and fail the second, which arrives as
 reported as fine. That is MoveIt catching something, not breaking: the
 fraction here is 0.002, and the driver plans again rather than
 stopping, logging each retry so a scene that needs one every time
-would be visible. The recorded run needed one retry in twelve motions.
+would be visible. The recorded run needed none; earlier live runs,
+made while this was being set up, sometimes needed one.
 
 **`SyncParametersClient` cannot be used from a node you are already
 spinning.** It keeps an executor of its own and adds the node to it on
@@ -302,8 +420,6 @@ challenging trials, all leaving from the same configuration.
   and `move_group_run.log` are one run, not a specification.
 * The recording carries no captions. The order is the one above:
   single_box, large_box, narrow_passage, each unloaded then at 7 kg.
-* The torque-aware adapter ignores the request's velocity and
-  acceleration scaling factors.
 * The arm is simulated by `mock_components`, which reports back exactly
   what it was commanded. Nothing here says anything about how a real
   iiwa would track these trajectories, and nothing here is a safety

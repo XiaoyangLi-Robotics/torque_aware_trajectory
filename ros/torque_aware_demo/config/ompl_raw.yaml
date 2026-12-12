@@ -58,3 +58,16 @@
       sample_period_s: 0.02
       max_waypoint_spacing_rad: 0.01
       tolerance: 0.0
+      torque_recheck: true     # the plugin as shipped
+      torque_recheck_max_iterations: 8
+
+    # The same plugin with the recheck off, timed on the same path, so
+    # that what the recheck costs is a measurement and not a guess.
+    torque_aware_plain:
+      acceleration_limit_rad_s2: 60.0
+      payload_kg: 7.0
+      payload_offset_m: [0.0, 0.0, 0.05]
+      sample_period_s: 0.02
+      max_waypoint_spacing_rad: 0.01
+      tolerance: 0.0
+      torque_recheck: false

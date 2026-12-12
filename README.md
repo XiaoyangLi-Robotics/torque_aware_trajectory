@@ -18,14 +18,13 @@ computed; a ROS 2 package wraps it as a certification service and a
 MoveIt planning response adapter; and a demo package runs the whole
 thing inside a real `move_group`, against the prototype's own scenes.
 
-On sixty paths planned by MoveIt's own OMPL RRTConnect and then timed
-both ways from identical velocity, acceleration and torque limits,
-MoveIt's stock time parameterization produced a trajectory asking more
-than an axis could deliver on **58 of 60**, by up to **4.1x the
-limit**, at a 7 kg payload. The torque-aware one stayed inside the
-limits on 58 of 60, exceeded them by 0.3% on the other two and refused
-those two rather than passing them on, and was 5 to 11% slower. See
-`ros/torque_aware_demo/README.md`.
+Paths planned by MoveIt's own OMPL RRTConnect were timed both ways from
+identical velocity, acceleration and torque limits, at a 7 kg payload.
+Over five runs of a sixty-path sweep, MoveIt's stock time
+parameterization produced a trajectory asking more than an axis could
+deliver on **289 of 300**, by up to **4.9x the limit**. The
+torque-aware one was over on **none**, at a median 8 to 10% longer
+duration. See `ros/torque_aware_demo/README.md`.
 
 ![the demo running](ros/torque_aware_demo/results/rviz_demo.gif)
 
@@ -104,11 +103,12 @@ general hygiene:
 
 ### The tests
 
-`ctest` runs seven in the library, and `colcon test` another 21 cases
-in the wrapper package and 8 in the demo package. Four check one thing
-each against the prototype --
-the spline fit, inverse dynamics, the time-rescaling loop, and the
-feasibility rules -- and three check the pipeline:
+`ctest` runs eight in the library, and `colcon test` another 33 cases
+in the wrapper package and 8 in the demo package. Four of the
+library's check one thing each against the prototype -- the spline
+fit, inverse dynamics, the time-rescaling loop, and the feasibility
+rules -- three check the pipeline, and one checks the torque recheck,
+which the prototype does not have:
 
 | test | what it holds to account |
 |---|---|
@@ -119,6 +119,7 @@ feasibility rules -- and three check the pipeline:
 | `pipeline` | the whole thing from waypoints, including the collision recheck, on all 180 recorded trials |
 | `collision` | 4800 recorded link-to-obstacle distances |
 | `feasibility` | the rules the 180 trials never reached: joint limits, self-collision, and the safety distance |
+| `torque_recheck` | off unless asked for; on 40 loaded trials it leaves none over the limit, never shortens a trajectory and leaves the ones already inside untouched; and it refuses, without iterating, a path that gravity alone overloads |
 
 That last one exists because the recorded trials are not a complete
 test. On all 180 of them the arm stayed inside its limits and never
@@ -291,32 +292,47 @@ velocity limits, the same 60 rad/s^2, the same 0.02 s output sampling,
 and both are asked for the full limits. The only thing the torque-aware
 one is given that the stock one is not is the arm's dynamics.
 
-At a 7 kg payload:
+At a 7 kg payload, on the recorded run:
 
 | scene | TOTG duration | ours | peak torque, TOTG | peak torque, ours |
 | --- | --- | --- | --- | --- |
-| single_box | 1.362 s | 1.399 s | **179%** | 99.8% |
-| large_box | 0.911 s | 1.002 s | **239%** | 97.9% |
-| narrow_passage | 0.830 s | 0.903 s | **214%** | 99.9% |
+| single_box | 0.702 s | 0.740 s | **197%** | 99.9% |
+| large_box | 1.331 s | 1.434 s | **141%** | 96.4% |
+| narrow_passage | 1.689 s | 1.796 s | **224%** | 97.3% |
 
 Those are the three queries the selection rule picked -- the median
-case in each scene, not the worst. Over all sixty: the stock timing
-exceeds an actuator limit on 58 of them, worst case 4.1x; the
-torque-aware timing exceeds on 2, worst case 1.003x, and marks those
-two responses failed rather than handing them on.
+case in each scene, not the worst.
 
-Unloaded the two stay within a few percent of each other (87.6%
-against 83.5% of limit on large_box), which is the sanity check: with
-nothing in the gripper there is much less for a dynamics model to
-find, and a method that disagreed there would be disagreeing about
-something other than the payload.
+The measurement does not repeat exactly, because MoveIt's planning does
+not repeat exactly from a seed. So it was run five times, and the
+conclusion is stated per run rather than as an adjective:
 
-**Those two over-limit cases of ours are real and not rounded away.**
-TOPP-RA enforces the torque constraint at its gridpoints; the rescaling
-loop afterwards stretches time for velocity and acceleration and does
-not re-check torque; a sample landing between two gridpoints can come
-out a fraction of a percent over. The adapter's own check catches it
-afterwards and fails the response, so nothing over the limit is passed
-off as certified -- but it is a gap between the solver and the
-sampler, not a tolerance, and it is listed in the demo package's
-README rather than absorbed into one.
+| run | TOTG over the limit | TOTG worst | ours over the limit | ours worst | median ours / TOTG |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 58 of 60 | 4.115x | 0 of 60 | 0.9998x | 1.099 |
+| 2 | 58 of 60 | 4.115x | 0 of 60 | 0.9992x | 1.086 |
+| 3 | 58 of 60 | 4.377x | 0 of 60 | 0.9992x | 1.089 |
+| 4 | 58 of 60 | 4.215x | 0 of 60 | 0.9992x | 1.097 |
+| 5 | 57 of 60 | 4.932x | 0 of 60 | 0.9996x | 1.077 |
+
+**What the plugin does after TOPP-RA, and why.** TOPP-RA enforces the
+torque constraint at its gridpoints; the rescaling after it stretches
+time for velocity and acceleration without looking at torque again;
+a sample landing between two gridpoints can come out over. The plugin
+checks torque once more on the samples it hands back and, if an axis
+is over, slows the trajectory down by the amount the dynamics say is
+needed and checks again. Without that step 19 of the 300 would have
+been over, by up to 8.8%, and refused; with it they are delivered at
+most 4.6% slower, and the other 281 are untouched. It cannot rescue a
+path where gravity alone exceeds a limit -- no speed helps there -- and
+it does not pretend to: that is still a failure.
+
+That step is on in the plugin and off in the library, whose alignment
+with the prototype is unchanged.
+
+**What the plugin does not check.** Collision. MoveIt's
+`ValidateSolution` adapter does that, after this one, against the live
+planning scene; the near-miss in the recorded live run was caught
+there. The plugin also honours the request's velocity and acceleration
+scaling factors, which scale the kinematic limits and never the torque
+ones.

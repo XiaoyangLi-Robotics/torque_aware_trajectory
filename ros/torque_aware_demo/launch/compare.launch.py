@@ -31,6 +31,7 @@ def setup(context, *args, **kwargs):
         "planning_attempts": 1,
     }
     parameters.update(common.torque_parameters("torque_aware"))
+    parameters.update(common.torque_parameters("torque_aware_plain"))
     return [
         Node(
             package="torque_aware_demo",
