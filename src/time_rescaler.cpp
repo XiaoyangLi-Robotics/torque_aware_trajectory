@@ -38,6 +38,25 @@ Eigen::VectorXd linspace(double start, double stop, int count) {
   return values;
 }
 
+SampledTrajectory sampleAtScale(const TrajectorySampler &sampler,
+                                double duration_before_rescaling,
+                                double time_scale, double sample_period) {
+  if (!(time_scale > 0.0))
+    throw std::invalid_argument("the time scale must be positive");
+  SampledTrajectory result;
+  result.duration = duration_before_rescaling * time_scale;
+  const int count = std::max(
+      2, static_cast<int>(std::ceil(result.duration / sample_period)) + 1);
+  result.times = linspace(0.0, result.duration, count);
+  const Eigen::VectorXd source_times = result.times / time_scale;
+  result.positions = sampler(source_times, 0);
+  result.velocities = sampler(source_times, 1) / time_scale;
+  result.accelerations =
+      sampler(source_times, 2) / (time_scale * time_scale);
+  result.time_scale = time_scale;
+  return result;
+}
+
 SampledTrajectory rescaleAndSample(
     const TrajectorySampler &sampler, double duration_before_rescaling,
     const Eigen::VectorXd &velocity_limits,
@@ -64,17 +83,8 @@ SampledTrajectory rescaleAndSample(
   if (time_scale > 1.0) time_scale *= kMargin;
 
   const auto sample = [&](double scale) {
-    SampledTrajectory result;
-    result.duration = duration_before_rescaling * scale;
-    const int count = std::max(
-        2, static_cast<int>(std::ceil(result.duration / sample_period)) + 1);
-    result.times = linspace(0.0, result.duration, count);
-    const Eigen::VectorXd source_times = result.times / scale;
-    result.positions = sampler(source_times, 0);
-    result.velocities = sampler(source_times, 1) / scale;
-    result.accelerations = sampler(source_times, 2) / (scale * scale);
-    result.time_scale = scale;
-    return result;
+    return sampleAtScale(sampler, duration_before_rescaling, scale,
+                         sample_period);
   };
 
   // Step 2: the grid that is actually returned.

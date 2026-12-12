@@ -25,6 +25,17 @@ struct Certificate {
   /// One per arm the trajectory was certified against, in the order
   /// they were requested -- empty and at rated load, typically.
   std::vector<TorqueCertificate> torque;
+  /// How many times the torque recheck slowed the trajectory further.
+  /// Zero means it was off, or had nothing to do.
+  int torque_recheck_passes = 0;
+  /// The duration before the torque recheck lengthened it. Equal to
+  /// trajectory.duration when no pass ran.
+  double duration_before_torque_recheck = 0.0;
+  /// True when the recheck stopped because no amount of slowing down
+  /// would help: gravity alone is over a limit at some configuration
+  /// on the path. The trajectory is not certified in that case and the
+  /// reason says which axis.
+  bool torque_limited_by_gravity = false;
   /// Absent when no collision checker was supplied.
   std::optional<CollisionChecker::TrajectoryCheck> collision;
 
@@ -58,6 +69,42 @@ class TrajectoryCertifier {
     /// Optional; built against the same scene the path was planned in.
     const CollisionChecker *collision = nullptr;
     double collision_resolution = 0.02;
+
+    /// Check torque again after the velocity and acceleration
+    /// rescaling, and if an axis is over its limit, slow the whole
+    /// trajectory down further and check again.
+    ///
+    /// Off by default, and deliberately so: the Python prototype this
+    /// library is aligned against does not do it, and the alignment
+    /// tests compare durations to 1e-4. Turning it on changes those
+    /// durations -- that is the point of it -- so it is the caller's
+    /// decision, and the ROS adapter makes the opposite one.
+    ///
+    /// Why it is needed at all: TOPP-RA enforces the torque constraint
+    /// at its own gridpoints, and the rescaling afterwards stretches
+    /// time for velocity and acceleration without looking at torque
+    /// again. A sample that lands between two gridpoints can come out
+    /// slightly over.
+    ///
+    /// Why it is not a tolerance: slowing down divides the inertial
+    /// and Coriolis terms by the square of the scale and leaves
+    /// gravity exactly where it was. So a violation the motion caused
+    /// can be driven out, and one gravity caused cannot -- and that
+    /// second case stays a failure, however many iterations are
+    /// allowed. Confusing the two is how a trajectory that no arm can
+    /// hold still in gets certified.
+    struct TorqueRecheck {
+      bool enabled = false;
+      /// Each pass solves for the scale that would bring the worst
+      /// sample to its limit and applies it. Resampling moves the
+      /// samples, so the answer shifts a little and another pass may
+      /// be needed; in practice two or three suffice.
+      int max_iterations = 8;
+      /// Applied on top of each solved scale, so that a sample landing
+      /// exactly on its limit does not fail on a rounding difference.
+      double margin = 1.001;
+    };
+    TorqueRecheck torque_recheck;
   };
 
   static Certificate certify(const Request &request);

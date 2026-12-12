@@ -58,6 +58,21 @@ SampledTrajectory rescaleAndSample(
     const std::optional<Eigen::VectorXd> &acceleration_limits,
     double sample_period);
 
+/// Sample the solver's trajectory stretched by `time_scale`, on the
+/// grid `sample_period` implies. This is the step rescaleAndSample
+/// repeats; it is public because slowing a trajectory down for a
+/// reason the rescaler knows nothing about -- torque, say -- has to
+/// produce exactly the same samples, or the two would disagree about
+/// what the trajectory is.
+///
+/// Under a time scale s the path is unchanged, velocity divides by s
+/// and acceleration by s squared. Inverse dynamics is quadratic in
+/// velocity, so the inertial and Coriolis terms divide by s squared
+/// too; gravity does not move at all.
+SampledTrajectory sampleAtScale(const TrajectorySampler &sampler,
+                                double duration_before_rescaling,
+                                double time_scale, double sample_period);
+
 /// numpy.linspace, including its last-element exactness: the end point
 /// is assigned, not accumulated, so a duration divides without drift.
 Eigen::VectorXd linspace(double start, double stop, int count);
