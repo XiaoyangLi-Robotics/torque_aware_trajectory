@@ -14,10 +14,11 @@ import os
 import sys
 
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, OpaqueFunction,
+from launch.actions import (DeclareLaunchArgument, EmitEvent, OpaqueFunction,
                             RegisterEventHandler, TimerAction)
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
+from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -103,13 +104,20 @@ def setup(context, *args, **kwargs):
         executable="run_demo",
         output="screen",
         parameters=[
+            # MoveGroupInterface builds its own RobotModel rather than
+            # asking move_group for one, so the driver needs the same
+            # description, SRDF and solver as everybody else.
+            description,
+            semantic,
+            common.config("kinematics.yaml"),
+            common.config("joint_limits.yaml"),
             {
                 "scenarios_yaml": common.config("scenarios.yaml"),
                 "demo_queries_yaml": common.config("demo_queries.yaml"),
                 "payloads_kg": [0.0, 7.0],
                 "dwell_s": float(LaunchConfiguration("dwell").perform(context)),
                 "allowed_planning_time": 5.0,
-                "planning_attempts": 4,
+                "planning_attempts": 1,
             }
         ],
         condition=IfCondition(LaunchConfiguration("run")),
@@ -133,6 +141,13 @@ def setup(context, *args, **kwargs):
             OnProcessExit(target_action=arm_controller,
                           on_exit=[TimerAction(period=4.0,
                                                actions=[driver])])),
+        # With run:=true the whole thing is a one-shot: when the driver
+        # is finished there is nothing left to wait for, so bring the
+        # rest down rather than leaving move_group and RViz running.
+        RegisterEventHandler(
+            OnProcessExit(target_action=driver,
+                          on_exit=[EmitEvent(event=Shutdown(
+                              reason="the demo has finished"))])),
     ]
 
 

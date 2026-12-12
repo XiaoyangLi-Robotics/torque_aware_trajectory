@@ -27,6 +27,13 @@ limits on 58 of 60, exceeded them by 0.3% on the other two and refused
 those two rather than passing them on, and was 5 to 11% slower. See
 `ros/torque_aware_demo/README.md`.
 
+![the demo running](ros/torque_aware_demo/results/rviz_demo.gif)
+
+Three scenes, each driven unloaded and then carrying 7 kg, through a
+real `move_group` with `ros2_control` mock hardware. The payload is a
+parameter on the running node: nothing is restarted between the two
+passes.
+
 The library itself still does not depend on ROS. It is a plain CMake
 package; the wrapper in `ros/` finds it with `find_package` like any
 other dependency, which is the arrangement, not an accident.
@@ -267,7 +274,15 @@ Python layer does the most per gridpoint, the gap is 5.8x.
 `ros/torque_aware_demo` runs the whole thing: `move_group`, MoveIt's own
 OMPL RRTConnect, the three scenes the prototype used, `ros2_control`
 mock hardware, and RViz. The planner is untouched -- this project does
-not plan paths, it times them.
+not plan paths, it times them. One command brings it all up and drives
+it:
+
+```bash
+ros2 launch torque_aware_demo demo.launch.py run:=true
+```
+
+The recorded run of that command, with every node's output, is in
+`ros/torque_aware_demo/results/move_group_run.log`.
 
 The measurement plans each of the prototype's sixty challenging queries
 **once**, with no time parameterization in the pipeline at all, and

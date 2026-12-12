@@ -24,6 +24,15 @@ at all.
 
 ![single_box](results/torque_utilization_single_box.png)
 
+And the same thing moving, through a real `move_group`:
+
+![the demo running](results/rviz_demo.gif)
+
+Three scenes in turn, each driven first unloaded and then carrying
+7 kg, recorded off the screen at 1.6x speed. The payload changes
+between the two passes as a parameter on the running `move_group` --
+nothing is restarted, reloaded or relaunched.
+
 ## The two things to run
 
 ```bash
@@ -219,7 +228,60 @@ src/compare_time_parameterization  the measurement
 src/run_demo                       drives the live move_group
 scripts/plot_torque_utilization.py the figures
 results/                           the recorded run: tables, curves, PNGs
+results/move_group_run.log         the recorded live run, every node's output
+results/rviz_demo.gif              the recording above
 ```
+
+## The live run
+
+`demo.launch.py run:=true` is the whole chain in one process tree:
+`robot_state_publisher`, `ros2_control_node` with
+`mock_components/GenericSystem`, `joint_state_broadcaster` and
+`joint_trajectory_controller` spawned in that order, `move_group` with
+OMPL RRTConnect and this plugin in its response pipeline, RViz, and a
+driver that adds each scene to the planning scene, sets the payload on
+the running `move_group`, and plans and executes.
+
+The recorded run is in `results/move_group_run.log`: three scenes, two
+payloads each, twelve executed motions, the adapter invoked on eleven
+plans (the twelfth is the one it retried). The launch brings itself
+down when the driver is finished.
+
+Two things that run showed up and are worth naming.
+
+**MoveIt validates the retimed trajectory more finely than the planner
+checked the path.** OMPL checks motion segments at
+`longest_valid_segment_fraction` of the state space's extent; the
+response adapters then resample at 20 ms, and `ValidateSolution`
+checks every one of those samples. A path that grazes an obstacle can
+pass the first and fail the second, which arrives as
+`INVALID_MOTION_PLAN` on a plan the time parameterization had already
+reported as fine. That is MoveIt catching something, not breaking: the
+fraction here is 0.002, and the driver plans again rather than
+stopping, logging each retry so a scene that needs one every time
+would be visible. The recorded run needed one retry in twelve motions.
+
+**`SyncParametersClient` cannot be used from a node you are already
+spinning.** It keeps an executor of its own and adds the node to it on
+every call, which throws outright. The driver uses the asynchronous
+client and waits on the future.
+
+### Recording it
+
+WSLg's Xwayland is rootless, so there is no root window to capture:
+`ffmpeg -f x11grab -i :0` and Pillow's `ImageGrab` both come back
+black or fail. Capturing the RViz window by id works, including its
+OpenGL viewport:
+
+```bash
+WID=$(xwininfo -root -tree | grep -i RViz | head -1 | awk '{print $1}')
+ffmpeg -f x11grab -draw_mouse 0 -framerate 15 -window_id "$WID" -i :0 out.mp4
+```
+
+`-draw_mouse 0` is not optional: the pointer query fails under WSLg and
+takes the capture down with it. Even then the xcb connection drops
+after 20-25 seconds, so the recording is made in 8-second segments and
+concatenated.
 
 ## The tests
 
@@ -235,7 +297,11 @@ challenging trials, all leaving from the same configuration.
 
 ## What is not covered
 
-* The measurement does not repeat exactly; see above.
+* The measurement does not repeat exactly; see above. The live run
+  does not either -- it is the same randomised planner -- so the GIF
+  and `move_group_run.log` are one run, not a specification.
+* The recording carries no captions. The order is the one above:
+  single_box, large_box, narrow_passage, each unloaded then at 7 kg.
 * The torque-aware adapter ignores the request's velocity and
   acceleration scaling factors.
 * The arm is simulated by `mock_components`, which reports back exactly

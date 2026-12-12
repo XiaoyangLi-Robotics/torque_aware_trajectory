@@ -8,6 +8,7 @@
 // MoveIt stack over the wire. Everything it reports comes back from
 // move_group; it computes nothing itself.
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -94,6 +95,22 @@ double durationOf(const moveit::planning_interface::MoveGroupInterface::Plan &pl
   return rclcpp::Duration(points.back().time_from_start).seconds();
 }
 
+// RRTConnect is randomised and MoveIt validates the retimed trajectory
+// at a finer resolution than the planner checked the path at, so a
+// path that grazes an obstacle is occasionally found and then thrown
+// out downstream. That is MoveIt working as intended; for a demo it
+// means trying again rather than stopping. Each retry is logged, so a
+// scene that needs them every time is visible rather than hidden.
+bool retry(const rclcpp::Logger &log, const std::string &what, int attempts,
+           const std::function<bool()> &once) {
+  for (int attempt = 1; attempt <= attempts; ++attempt) {
+    if (once()) return true;
+    RCLCPP_WARN(log, "%s failed on attempt %d of %d, planning again",
+                what.c_str(), attempt, attempts);
+  }
+  return false;
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -132,8 +149,11 @@ int main(int argc, char **argv) {
     arm.setMaxVelocityScalingFactor(1.0);
     arm.setMaxAccelerationScalingFactor(1.0);
 
+    // Async, not SyncParametersClient: the synchronous one keeps an
+    // executor of its own and adds this node to it on every call, which
+    // throws outright once the node is already being spun here.
     auto payload_client =
-        std::make_shared<rclcpp::SyncParametersClient>(node, kMoveGroup);
+        std::make_shared<rclcpp::AsyncParametersClient>(node, kMoveGroup);
     if (!payload_client->wait_for_service(20s))
       throw std::runtime_error("move_group is not answering parameter calls");
 
@@ -146,26 +166,41 @@ int main(int argc, char **argv) {
         // The arm does not get reloaded, relaunched or reconfigured:
         // one parameter on the running move_group, and the next plan is
         // timed for the new load.
-        const auto results = payload_client->set_parameters(
+        auto pending = payload_client->set_parameters(
             {rclcpp::Parameter("ompl.payload_kg", payload)});
+        if (pending.wait_for(10s) != std::future_status::ready)
+          throw std::runtime_error("move_group did not answer the payload");
+        const auto results = pending.get();
         if (results.empty() || !results.front().successful)
           throw std::runtime_error("move_group refused the payload");
         RCLCPP_INFO(log, "payload set to %.1f kg on the running move_group",
                     payload);
 
-        arm.setStartStateToCurrentState();
-        arm.setJointValueTarget(std::vector<double>(
-            query.start.data(), query.start.data() + query.start.size()));
-        if (!arm.move())
+        const bool reached = retry(log, "the move back to the start", 5,
+                                   [&arm, &query] {
+                                     arm.setStartStateToCurrentState();
+                                     arm.setJointValueTarget(std::vector<double>(
+                                         query.start.data(),
+                                         query.start.data() +
+                                             query.start.size()));
+                                     return static_cast<bool>(arm.move());
+                                   });
+        if (!reached)
           throw std::runtime_error("could not get back to the start pose");
         std::this_thread::sleep_for(
             std::chrono::milliseconds(static_cast<int>(1000 * dwell)));
 
-        arm.setStartStateToCurrentState();
-        arm.setJointValueTarget(std::vector<double>(
-            query.goal.data(), query.goal.data() + query.goal.size()));
         moveit::planning_interface::MoveGroupInterface::Plan plan;
-        if (!arm.plan(plan))
+        const bool planned = retry(log, "the plan to the goal", 5,
+                                   [&arm, &plan, &query] {
+                                     arm.setStartStateToCurrentState();
+                                     arm.setJointValueTarget(std::vector<double>(
+                                         query.goal.data(),
+                                         query.goal.data() +
+                                             query.goal.size()));
+                                     return static_cast<bool>(arm.plan(plan));
+                                   });
+        if (!planned)
           throw std::runtime_error("move_group could not plan " +
                                    scenario.name);
         RCLCPP_INFO(log, "%s at %.1f kg: %zu points, %.3f s",

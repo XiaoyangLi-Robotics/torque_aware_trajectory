@@ -40,7 +40,7 @@ Visualization Manager:
       Planning Scene Topic: /monitored_planning_scene
       Robot Description: robot_description
       Scene Geometry:
-        Scene Alpha: 0.85
+        Scene Alpha: 0.55
         Scene Color: 50; 230; 50
         Scene Display Time: 0.01
         Show Scene Geometry: true
@@ -60,13 +60,16 @@ Visualization Manager:
     Current:
       Class: rviz_default_plugins/Orbit
       Name: Current View
-      Distance: 2.4
+      # Over the arm's shoulder rather than from behind the
+      # obstacles: at yaw 0 the camera sits on +x, which is exactly
+      # where the boxes are, and a 0.9 m box hides the whole arm.
+      Distance: 2.8
       Focal Point:
-        X: 0.25
+        X: 0.2
         Y: 0
-        Z: 0.45
-      Yaw: 0.72
-      Pitch: 0.42
+        Z: 0.5
+      Yaw: 2.5
+      Pitch: 0.45
       Target Frame: <Fixed Frame>
       Near Clip Distance: 0.01
 Window Geometry:

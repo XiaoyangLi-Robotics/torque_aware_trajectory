@@ -3,20 +3,26 @@
 # hardware echoes the commanded position straight back as the measured
 # one, so the demo executes a trajectory in real time without a robot
 # and without pretending to have modelled one.
-moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
+#
+# Wrapped in /** so that every node started with this file picks
+# it up. Without the wrapper rcl refuses the file outright: it
+# wants a node name and ros__parameters before any value.
+/**:
+  ros__parameters:
+    moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
 
-moveit_simple_controller_manager:
-  controller_names:
-    - manipulator_controller
-  manipulator_controller:
-    type: FollowJointTrajectory
-    action_ns: follow_joint_trajectory
-    default: true
-    joints:
-      - lbr_iiwa_joint_1
-      - lbr_iiwa_joint_2
-      - lbr_iiwa_joint_3
-      - lbr_iiwa_joint_4
-      - lbr_iiwa_joint_5
-      - lbr_iiwa_joint_6
-      - lbr_iiwa_joint_7
+    moveit_simple_controller_manager:
+      controller_names:
+        - manipulator_controller
+      manipulator_controller:
+        type: FollowJointTrajectory
+        action_ns: follow_joint_trajectory
+        default: true
+        joints:
+          - lbr_iiwa_joint_1
+          - lbr_iiwa_joint_2
+          - lbr_iiwa_joint_3
+          - lbr_iiwa_joint_4
+          - lbr_iiwa_joint_5
+          - lbr_iiwa_joint_6
+          - lbr_iiwa_joint_7

@@ -31,7 +31,7 @@
           - RRTConnect
         default_planner_config: RRTConnect
         projection_evaluator: joints(lbr_iiwa_joint_1,lbr_iiwa_joint_2)
-        longest_valid_segment_fraction: 0.005
+        longest_valid_segment_fraction: 0.002
         # Left on, which is stock MoveIt: the planner's path goes
         # through a shortcutting pass before anyone times it. That pass
         # is given a wall-clock budget, so it is one of the reasons
