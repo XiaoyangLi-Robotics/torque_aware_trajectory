@@ -19,7 +19,9 @@ struct Certificate {
   SampledTrajectory trajectory;
   /// What TOPP-RA returned before the rescaling, for comparison with
   /// the final duration.
-  double solver_duration = 0.0;
+  /// The duration of the solver's own answer, before rescaling. A
+  /// trajectory, not a stopwatch; see TimeParameterizer::Result.
+  double duration_before_rescaling = 0.0;
   /// One per arm the trajectory was certified against, in the order
   /// they were requested -- empty and at rated load, typically.
   std::vector<TorqueCertificate> torque;

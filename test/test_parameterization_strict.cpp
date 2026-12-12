@@ -104,17 +104,17 @@ TEST(StrictParameterization, MatchesTheSolverOnTheProtypesOwnPath) {
     const double expected_duration =
         parameterization.at("toppra_duration_sec").to_number<double>();
     const double duration_error = tat_test::relativeError(
-        result.solver_duration, expected_duration, 1e-9);
+        result.duration_before_rescaling, expected_duration, 1e-9);
     duration_errors.push_back(duration_error);
     if (duration_error > kDurationRelative) {
       ++duration_outside;
       ADD_FAILURE() << trial_file << ": TOPP-RA duration ours "
-                    << result.solver_duration << " theirs "
+                    << result.duration_before_rescaling << " theirs "
                     << expected_duration << ", relative error "
                     << duration_error;
     }
     duration_absolute.push_back(
-        std::abs(result.solver_duration - expected_duration));
+        std::abs(result.duration_before_rescaling - expected_duration));
 
     // Torque at every returned sample, on the empty arm and at 7 kg,
     // against what the prototype's certifier recorded. Both sides

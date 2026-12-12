@@ -126,7 +126,7 @@ TimeParameterizer::Result TimeParameterizer::run(const CubicPath &path,
   result.squared_path_velocities = data.parametrization;
   auto trajectory = std::make_shared<SplineTrajectory>(
       path, data.gridpoints, data.parametrization);
-  result.solver_duration = trajectory->duration();
+  result.duration_before_rescaling = trajectory->duration();
   result.dropped_gridpoints = trajectory->droppedGridpoints();
   result.stalled_intervals = trajectory->stalledIntervals();
 
@@ -136,7 +136,7 @@ TimeParameterizer::Result TimeParameterizer::run(const CubicPath &path,
   };
   result.sampler = sampler;
   result.trajectory =
-      rescaleAndSample(sampler, result.solver_duration,
+      rescaleAndSample(sampler, result.duration_before_rescaling,
                        options.velocity_limits, options.acceleration_limits,
                        options.sample_period);
   result.success = true;

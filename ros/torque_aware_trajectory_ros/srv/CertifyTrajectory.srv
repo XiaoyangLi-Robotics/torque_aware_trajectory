@@ -40,7 +40,10 @@ bool retimed_available
 bool certified_retimed
 float64 max_utilization_retimed
 float64 duration_sec
-float64 solver_duration_sec
+# How long the solver's own answer lasts before the rescaling loop
+# lengthens it to respect the limits at the sampled instants. A property
+# of the trajectory, not a measure of how long solving took.
+float64 duration_before_rescaling_sec
 trajectory_msgs/JointTrajectory retimed
 
 # Per axis, over whichever trajectory was judged last (the retiming if

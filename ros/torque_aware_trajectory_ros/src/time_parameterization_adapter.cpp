@@ -143,11 +143,12 @@ class TorqueAwareTimeParameterization
     }
     RCLCPP_INFO(*logger_,
                 "retimed %zu waypoints to %.3f s carrying %.3f kg; peak "
-                "actuator use %.1f%% (axis %d), solver %.1f ms",
+                "actuator use %.1f%% (axis %d); the solver's own answer "
+                "was %.3f s before rescaling",
                 waypoints, certificate.trajectory.duration, payload,
                 100.0 * torque.max_utilization,
                 1 + argmax(torque.peak_utilization),
-                1e3 * certificate.solver_duration);
+                certificate.duration_before_rescaling);
   }
 
   /// Replace the trajectory's waypoints with the timed samples.

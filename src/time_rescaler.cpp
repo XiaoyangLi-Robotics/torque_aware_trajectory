@@ -39,11 +39,11 @@ Eigen::VectorXd linspace(double start, double stop, int count) {
 }
 
 SampledTrajectory rescaleAndSample(
-    const TrajectorySampler &sampler, double solver_duration,
+    const TrajectorySampler &sampler, double duration_before_rescaling,
     const Eigen::VectorXd &velocity_limits,
     const std::optional<Eigen::VectorXd> &acceleration_limits,
     double sample_period) {
-  if (solver_duration <= 0.0)
+  if (duration_before_rescaling <= 0.0)
     throw std::invalid_argument("the solver's duration must be positive");
   if (sample_period <= 0.0)
     throw std::invalid_argument("the sample period must be positive");
@@ -54,7 +54,7 @@ SampledTrajectory rescaleAndSample(
 
   // Step 1: the fixed validation grid.
   const Eigen::VectorXd validation_times =
-      linspace(0.0, solver_duration, kValidationSamples);
+      linspace(0.0, duration_before_rescaling, kValidationSamples);
   double ratio = worstRatio(sampler(validation_times, 1), velocity_limits);
   if (acceleration_limits)
     ratio = std::max(
@@ -65,7 +65,7 @@ SampledTrajectory rescaleAndSample(
 
   const auto sample = [&](double scale) {
     SampledTrajectory result;
-    result.duration = solver_duration * scale;
+    result.duration = duration_before_rescaling * scale;
     const int count = std::max(
         2, static_cast<int>(std::ceil(result.duration / sample_period)) + 1);
     result.times = linspace(0.0, result.duration, count);

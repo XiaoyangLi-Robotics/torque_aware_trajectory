@@ -45,7 +45,11 @@ class TimeParameterizer {
     bool success = false;
     std::string reason;
     /// What TOPP-RA itself returned, before any rescaling.
-    double solver_duration = 0.0;
+    /// How long TOPP-RA's own answer lasts, in seconds, before the
+    /// rescaling loop lengthens it. Not how long solving took: this is
+    /// a property of the trajectory, and it is the number the golden
+    /// data records as toppra_duration_sec.
+    double duration_before_rescaling = 0.0;
     /// What comes out after rescaleAndSample; its `duration` is what the
     /// prototype reports as the trajectory's duration.
     SampledTrajectory trajectory;

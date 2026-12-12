@@ -53,7 +53,7 @@ using TrajectorySampler =
 /// torque belongs in the solver, where the velocity profile can be
 /// reshaped rather than merely stretched.
 SampledTrajectory rescaleAndSample(
-    const TrajectorySampler &sampler, double solver_duration,
+    const TrajectorySampler &sampler, double duration_before_rescaling,
     const Eigen::VectorXd &velocity_limits,
     const std::optional<Eigen::VectorXd> &acceleration_limits,
     double sample_period);

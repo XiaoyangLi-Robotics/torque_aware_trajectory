@@ -215,7 +215,8 @@ class CertifyTrajectoryNode {
         response.max_utilization_retimed =
             certificate.torque.front().max_utilization;
         response.duration_sec = certificate.trajectory.duration;
-        response.solver_duration_sec = certificate.solver_duration;
+        response.duration_before_rescaling_sec =
+            certificate.duration_before_rescaling;
         response.retimed = toMessage(certificate.trajectory,
                                      request.trajectory.header);
         response.peak_torque_nm =

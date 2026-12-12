@@ -21,7 +21,7 @@ Certificate TrajectoryCertifier::certify(const Request &request) {
 
   const auto timed = TimeParameterizer::run(path, request.parameterization);
   certificate.reason = timed.reason;
-  certificate.solver_duration = timed.solver_duration;
+  certificate.duration_before_rescaling = timed.duration_before_rescaling;
   if (!timed.success) return certificate;
   certificate.parameterized = true;
   certificate.trajectory = timed.trajectory;
