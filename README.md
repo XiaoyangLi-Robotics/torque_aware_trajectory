@@ -19,9 +19,14 @@ Nothing below it is implemented yet.
 ## Layout
 
 ```
-config/     published per-axis limits, with their sources
-hello/      stage 0 acceptance program
-models/     the arm model, vendored so results do not depend on a pip package
+config/       published per-axis limits, with their sources
+hello/        stage 0 acceptance program
+models/       the arm model, vendored so results do not depend on a pip
+              package (see models/kuka_iiwa/PROVENANCE.md for where it
+              came from and under which licences)
+test/golden/  what the PyBullet prototype computes, recorded run by run;
+              the C++ side is graded against these files
+tools/        the exporter that produced them, run against the prototype
 ```
 
 ## Building
@@ -34,3 +39,26 @@ source /opt/ros/jazzy/setup.bash
 cmake -S . -B build && cmake --build build -j
 ./build/hello_world
 ```
+
+### Versions, and why they are pinned
+
+| package | version used here |
+|---|---|
+| pinocchio | 4.1.0 (`ros-jazzy-pinocchio`) |
+| toppra (C++) | 0.6.11 (`ros-jazzy-toppra`) |
+| coal | 3.0.3 (`ros-jazzy-coal`) |
+| MoveIt 2 | 2.12.4 (`ros-jazzy-moveit`) |
+
+The Docker image and CI pin these exact versions, for two reasons beyond
+general hygiene:
+
+* **toppra's Pinocchio backend compiles against a deprecated header
+  path.** `toppra/constraint/joint_torque/pinocchio.hpp` includes
+  `pinocchio/multibody/model.hpp`, which pinocchio 4 moved; what resolves
+  it today is the compatibility tree under
+  `include/pinocchio/deprecated/`, which `pinocchio::pinocchio_headers`
+  still exports on its include path. When pinocchio drops that tree, that
+  header stops compiling, and no version range would warn us first.
+* **The prototype's Python toppra is 0.6.3, not 0.6.11.** The golden data
+  in `test/golden/` came out of 0.6.3. Any alignment difference that
+  cannot be explained otherwise should be checked against that gap first.
