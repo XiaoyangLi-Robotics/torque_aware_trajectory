@@ -1,0 +1,40 @@
+name: build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    # The same pinned base image the Dockerfile uses, and the same three
+    # scripts, so a green run here and a green `docker run` locally are
+    # the same claim.
+    container:
+      image: ros:jazzy@sha256:c7f97b40c5f31c00622bad14535a1fda6cc4d650f3c4c1b21e898cb68e68f75c
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned dependencies
+        run: bash ci/install_deps.sh
+
+      - name: Build the core library and the ROS packages
+        run: bash ci/build.sh
+
+      - name: Run every test, golden alignment included
+        run: bash ci/test.sh
+
+      - name: Keep the test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            build/Testing
+            ros/build/*/test_results
+            ros/log
+          if-no-files-found: ignore

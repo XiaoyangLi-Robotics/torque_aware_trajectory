@@ -1,0 +1,7 @@
+.git
+build
+install
+ros/build
+ros/install
+ros/log
+**/__pycache__
