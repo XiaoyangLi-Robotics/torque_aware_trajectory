@@ -281,8 +281,8 @@ much more finely before timing, but the timed trajectory follows a
 spline through that path rather than the straight segments OMPL
 checked. A finer check between samples, done against MoveIt's own
 scene rather than the library's, would close that gap. It is not done
-here, and is the first item under "Future work" in the top-level
-README.
+here, and is the first item in the repository's
+`docs/future_work.md`.
 
 ## The scene
 

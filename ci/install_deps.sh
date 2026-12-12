@@ -15,7 +15,7 @@
 # instead. Without the check the image would drift, and the golden
 # tests would be measuring a library nobody aligned.
 #
-# When that happens the fix is in README.md: point apt at the ROS
+# When that happens the fix is in docs/reproducing.md: point apt at the ROS
 # snapshot repository for a date that still holds these versions.
 set -euo pipefail
 
@@ -77,8 +77,8 @@ if [[ $status -ne 0 ]]; then
   cat >&2 <<'MSG'
 
 A pinned package is not at its pinned version. Most likely
-packages.ros.org has moved past it; see "Reproducing it" in README.md
-for building against a ROS snapshot instead. Do not just bump the
+packages.ros.org has moved past it; see docs/reproducing.md for
+building against a ROS snapshot instead. Do not just bump the
 version in ci/versions.env: the golden alignment was measured against
 these, and a new one needs the alignment tests rerun and read.
 MSG

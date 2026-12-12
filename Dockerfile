@@ -5,7 +5,8 @@
 #   docker run --rm torque-aware-trajectory
 #
 # No GUI: the RViz demo is not supported in here. The image carries only
-# what building and testing need; README.md says how to run the demo.
+# what building and testing need; docs/reproducing.md says how to run
+# the demo.
 #
 # The base image is pinned by digest, and the four libraries the
 # alignment depends on are pinned and then checked by

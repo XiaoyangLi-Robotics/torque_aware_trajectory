@@ -38,3 +38,17 @@ jobs:
             ros/build/*/test_results
             ros/log
           if-no-files-found: ignore
+
+  # The Dockerfile itself, built and run on a plain runner exactly as
+  # README.md tells a reader to: if this is green, the one-command
+  # reproduction works.
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t torque-aware-trajectory .
+
+      - name: Run every test inside it
+        run: docker run --rm torque-aware-trajectory

@@ -1,0 +1,141 @@
+# The library: layout, building, tests, speed
+
+[Back to the README](../README.md)
+
+## Layout
+
+```
+benchmark/    timing, against the prototype trial by trial
+ci/           install, build and test scripts, shared by the Dockerfile
+              and the GitHub Actions workflow; versions.env holds the pins
+config/       published per-axis limits and rigid-body parameters, with
+              their sources
+hello/        a smoke test that pinocchio, coal and toppra install, link
+              together and agree on the arm
+include/tat/  the library's public headers
+src/          the library
+models/       the arm model, vendored so results do not depend on a pip
+              package (see docs/provenance.md)
+ros/          the ROS 2 and MoveIt 2 packages: torque_aware_trajectory_ros
+              is the wrapper (a service and a planning adapter),
+              torque_aware_demo is the MoveIt configuration and the
+              runnable comparison; nothing outside ros/ depends on ROS
+test/         the library's tests
+test/golden/  what the PyBullet prototype computes, recorded run by run;
+              the C++ side is graded against these files
+tools/        the exporter that produced them, run against the prototype
+```
+
+## Building
+
+The library needs pinocchio, coal and toppra. They come from ROS 2
+Jazzy's binary packages, which are plain CMake packages, so the core
+library does not link ROS:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$PWD/install
+cmake --build build -j --target install
+ctest --test-dir build
+```
+
+`ci/build.sh` does that, and then builds the ROS packages against the
+install. `ros/torque_aware_trajectory_ros/README.md` describes the
+service and the adapter and how to configure them.
+
+### Versions, and why they are pinned
+
+| package | version | apt package |
+| --- | --- | --- |
+| pinocchio | 4.1.0 | `ros-jazzy-pinocchio` |
+| toppra (C++) | 0.6.11 | `ros-jazzy-toppra` |
+| coal | 3.0.3 | `ros-jazzy-coal` |
+| MoveIt 2 | 2.12.4 | `ros-jazzy-moveit-*` |
+
+`ci/versions.env` is the one place these are written down. The Docker
+image and CI install them and check what was installed. General hygiene
+is one reason; two more are specific to this code:
+
+* **toppra's Pinocchio backend compiles against a deprecated header
+  path.** `toppra/constraint/joint_torque/pinocchio.hpp` includes
+  `pinocchio/multibody/model.hpp`, which pinocchio 4 moved. What makes
+  it compile today is the compatibility tree under
+  `include/pinocchio/deprecated/`, which `pinocchio::pinocchio_headers`
+  still puts on the include path. When pinocchio drops that tree, the
+  header will stop compiling, and no version range would warn of it
+  first.
+* **The prototype's Python toppra is 0.6.3, not 0.6.11.** The golden
+  data in `test/golden/` came out of 0.6.3. Any alignment difference
+  that cannot be explained otherwise should be checked against that gap
+  first.
+
+### The tests
+
+`ci/test.sh` runs all of them.
+
+`ctest` runs eight in the library, and `colcon test` another 33 cases
+in the wrapper package and 8 in the demo package. Four of the
+library's check one thing each against the prototype -- the spline
+fit, inverse dynamics, the time-rescaling loop, and the feasibility
+rules -- three check the pipeline, and one checks the torque recheck,
+which the prototype does not have:
+
+| test | what it holds to account |
+|---|---|
+| `spline` | the not-a-knot fit, against Python's coefficients |
+| `inverse_dynamics` | torque at 0, 2 and 7 kg, against PyBullet's |
+| `time_rescaler` | the rescaling loop, on its own |
+| `parameterization_strict` | the solver alone: the prototype's own spline coefficients, gridpoints and Seidel solver, so only the solve is being compared |
+| `pipeline` | the whole thing from waypoints, including the collision recheck, on all 180 recorded trials |
+| `collision` | 4800 recorded link-to-obstacle distances |
+| `feasibility` | the rules the 180 trials never reached: joint limits, self-collision, and the safety distance |
+| `torque_recheck` | off unless asked for; on 40 loaded trials it leaves none over the limit, never shortens a trajectory and leaves the ones already inside untouched; and it refuses, without iterating, a path that gravity alone overloads |
+
+That last one exists because the recorded trials are not a complete
+test. On all 180 of them the arm stayed inside its limits and never
+folded onto itself, so two of the four feasibility rules were ported
+from reading the prototype's source and never checked against its
+behaviour. `test/golden/feasibility_cases.json` holds fifteen
+configurations searched for until they trigger each rule -- including a
+pair touching by 0.7 mm, a joint a millirad outside its limit, and one
+exactly on it, which is inside -- with PyBullet's verdict on each.
+
+## What the library does, class by class
+
+| class | what it is for |
+| --- | --- |
+| `tat::Limits` | the published per-axis velocity and torque limits, read from `config/`, which refuses a 300 Nm entry |
+| `tat::RobotModel` | the arm, with a payload as a rigid link on the end effector, and `inverseDynamics` over it |
+| `tat::CubicPath` | a piecewise cubic through joint space; fits with not-a-knot or clamped ends |
+| `tat::SplineTrajectory` | turns TOPP-RA's answer into position against time |
+| `tat::TimeParameterizer` | the solve: velocity, acceleration and torque constraints, Seidel, then the rescaling |
+| `tat::TorqueChecker` | does this trajectory stay inside the actuator limits -- empty, loaded, or both |
+| `tat::CollisionChecker` | distance to the obstacles, and the trajectory-level recheck |
+| `tat::TrajectoryCertifier` | all of it, from the planner's path to a verdict |
+
+## How fast it is, and against what
+
+The prototype's benchmark CSVs time its planners, not its time
+parameterization, so there was nothing recorded to compare against.
+tools/time_python_parameterization.py and benchmark/ replay the same 180
+paths with the same limits, and time the same span of work on each side:
+prepare the path, fit the spline, build the constraints, solve, rescale
+and sample.
+
+Best of three runs each, 180 trials:
+
+| condition | the prototype | this library |
+| --- | --- | --- |
+| all 180 | 57.0 ms | 26.7 ms |
+| no torque constraint | 41.4 ms | 7.2 ms |
+| torque, empty | 72.2 ms | 29.8 ms |
+| torque, 7 kg | 62.5 ms | 31.0 ms |
+
+**That is 2.1x overall, and it is a cross-environment measurement**: the
+prototype ran on Windows with PyBullet's inverse dynamics, this library
+under WSL2 with pinocchio's, on the same machine but not in the same
+environment. Treat it as an order of magnitude, not a benchmark. The
+honest reading is that most of the prototype's time is already inside
+compiled code -- toppra's solver and scipy's spline -- so there was not
+an order of magnitude to win, and without a torque constraint, where the
+Python layer does the most per gridpoint, the gap is 5.8x.

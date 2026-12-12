@@ -47,6 +47,6 @@ They exist because PyBullet collides a moving body using the convex hull
 of its collision mesh rather than the mesh, so comparing against the
 prototype's distances means computing against the same shape. The hulls
 here match the ones PyBullet simulates to 34 um, measured by support
-function over 4000 directions; `README.md` has the rest of that
+function over 4000 directions; `docs/collision_margin.md` has the rest of that
 measurement. Being derived files they carry the licences of their
 sources, which are the two above.
