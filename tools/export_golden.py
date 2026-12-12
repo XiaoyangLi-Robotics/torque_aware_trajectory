@@ -701,6 +701,40 @@ def export_torques(out_dir):
 
 
 # ------------------------------------------------------------------------
+def link_dynamics(body, client, payload_mass):
+    """The rigid-body parameters PyBullet is actually using.
+
+    Not the URDF's: `p.loadURDF` without `URDF_USE_INERTIA_FROM_FILE`
+    -- which is how the prototype loads this arm -- throws away every
+    link's inertia tensor and recomputes one from the collision mesh,
+    keeping only the mass. On this model that is not a rounding
+    difference: link 1 goes from the URDF's (0.1, 0.09, 0.02) to
+    (0.0451, 0.0412, 0.0247). Any other implementation that reads the
+    URDF is therefore modelling a different robot, so these are the
+    numbers the C++ side has to be built with.
+    """
+    import pybullet as p
+
+    rows = []
+    for link in range(-1, p.getNumJoints(body, physicsClientId=client)):
+        info = p.getDynamicsInfo(body, link, physicsClientId=client)
+        if link == -1:
+            name = p.getBodyInfo(body, physicsClientId=client)[0].decode()
+        else:
+            name = p.getJointInfo(
+                body, link, physicsClientId=client
+            )[12].decode()
+        rows.append({
+            "link_index": link,
+            "link_name": name,
+            "mass_kg": float(info[0]),
+            "local_inertia_diagonal": [float(v) for v in info[2]],
+            "local_inertial_position": [float(v) for v in info[3]],
+            "local_inertial_orientation_xyzw": [float(v) for v in info[4]],
+        })
+    return {"payload_kg": payload_mass, "links": rows}
+
+
 def describe_scene(scenarios):
     """Everything the C++ side needs to rebuild the same world."""
     import pybullet as p
@@ -724,8 +758,25 @@ def describe_scene(scenarios):
             "joint_type": int(info[2]),
             "mass_kg": float(dynamics[0]),
         })
+    from src.constraints.payload_model import load_robot_with_payload
+
+    dynamics = [link_dynamics(robot_id, 0, 0.0)]
+    for payload_mass in (2.0, 7.0):
+        client = p.connect(p.DIRECT)
+        p.setGravity(0.0, 0.0, -9.81, physicsClientId=client)
+        body = load_robot_with_payload(payload_mass, physics_client_id=client)
+        dynamics.append(link_dynamics(body, client, payload_mass))
+        p.disconnect(physicsClientId=client)
+
     scene = {
         "robot_urdf": "pybullet_data kuka_iiwa/model.urdf",
+        "urdf_inertia_is_not_used": (
+            "the prototype calls p.loadURDF without "
+            "URDF_USE_INERTIA_FROM_FILE, so PyBullet recomputed every "
+            "link's inertia tensor from its collision mesh and ignored "
+            "the URDF's; pybullet_link_dynamics below is what it used"
+        ),
+        "pybullet_link_dynamics": dynamics,
         "gravity": [0.0, 0.0, -9.81],
         "base_position": [float(v) for v in base_position],
         "base_orientation_xyzw": [float(v) for v in base_orientation],
