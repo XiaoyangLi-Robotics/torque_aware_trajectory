@@ -1,0 +1,290 @@
+// What the wrapper has to get right on its own.
+//
+// The arithmetic is the library's and is tested against the PyBullet
+// prototype there. What is new here is everything around it: reading
+// parameters, refusing bad ones, and above all matching joints by name
+// rather than by position. That last one is the whole risk of a ROS
+// wrapper: MoveIt's group order, a message's order and the URDF's order
+// are three different orders, and mixing them up produces torques for a
+// robot that does not exist, with no error anywhere.
+#include <gtest/gtest.h>
+
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <rclcpp/rclcpp.hpp>
+
+#include "torque_aware_trajectory_ros/certification.hpp"
+
+namespace {
+
+using torque_aware_trajectory_ros::Certification;
+
+std::string modelDirectory() { return std::string(TAT_MODEL_DIR); }
+
+std::string readUrdf() {
+  const std::string path = modelDirectory() + "/models/kuka_iiwa/model.urdf";
+  std::ifstream file(path);
+  if (!file) throw std::runtime_error("cannot open " + path);
+  std::stringstream buffer;
+  buffer << file.rdbuf();
+  return buffer.str();
+}
+
+rclcpp::Node::SharedPtr nodeWith(std::vector<rclcpp::Parameter> overrides,
+                                 bool with_description = true) {
+  if (with_description)
+    overrides.emplace_back("robot_description", readUrdf());
+  rclcpp::NodeOptions options;
+  options.parameter_overrides(overrides);
+  static int counter = 0;
+  return std::make_shared<rclcpp::Node>(
+      "certification_test_" + std::to_string(counter++), options);
+}
+
+std::vector<rclcpp::Parameter> realLimits() {
+  return {
+      rclcpp::Parameter("torque_limits_nm",
+                        std::vector<double>{176.0, 176.0, 110.0, 110.0, 110.0,
+                                            40.0, 40.0}),
+      rclcpp::Parameter("velocity_limits_rad_s",
+                        std::vector<double>{1.71, 1.71, 1.75, 2.27, 2.44, 3.14,
+                                            3.14}),
+      rclcpp::Parameter("acceleration_limit_rad_s2", 60.0),
+  };
+}
+
+Certification certificationWith(std::vector<rclcpp::Parameter> overrides) {
+  auto node = nodeWith(std::move(overrides));
+  return Certification(Certification::Parameters::declare(node, ""));
+}
+
+}  // namespace
+
+TEST(Parameters, TakesTheJointsFromTheModelAndNotFromAList) {
+  const Certification certification = certificationWith(realLimits());
+  EXPECT_EQ(certification.jointNames(),
+            (std::vector<std::string>{
+                "lbr_iiwa_joint_1", "lbr_iiwa_joint_2", "lbr_iiwa_joint_3",
+                "lbr_iiwa_joint_4", "lbr_iiwa_joint_5", "lbr_iiwa_joint_6",
+                "lbr_iiwa_joint_7"}));
+}
+
+TEST(Parameters, RefusesTheUrdfPlaceholder) {
+  auto overrides = realLimits();
+  overrides[0] = rclcpp::Parameter(
+      "torque_limits_nm",
+      std::vector<double>{300.0, 300.0, 300.0, 300.0, 300.0, 300.0, 300.0});
+  // The URDF really does say 300 Nm on every axis, so this is the
+  // mistake a user is most likely to make: copying the limits out of
+  // the model that is right there.
+  EXPECT_THROW(certificationWith(overrides), std::runtime_error);
+}
+
+TEST(Parameters, RefusesToStartWithNoLimitsAtAll) {
+  auto node = nodeWith({});
+  EXPECT_THROW(Certification::Parameters::declare(node, ""),
+               std::runtime_error);
+}
+
+TEST(Parameters, RefusesToStartWithNoRobot) {
+  auto node = nodeWith(realLimits(), /*with_description=*/false);
+  EXPECT_THROW(Certification::Parameters::declare(node, ""),
+               std::runtime_error);
+}
+
+TEST(Parameters, ReadsTheLibrarysOwnLimitsFile) {
+  const Certification certification = certificationWith(
+      {rclcpp::Parameter("limits_yaml",
+                         modelDirectory() + "/config/kuka_iiwa_limits.yaml")});
+  const Eigen::VectorXd torque =
+      certification.modelFor(0.0).limits().torque;
+  ASSERT_EQ(torque.size(), 7);
+  EXPECT_DOUBLE_EQ(torque(0), 176.0);
+  EXPECT_DOUBLE_EQ(torque(6), 40.0);
+}
+
+TEST(JointOrder, ReordersByNameAndNotByPosition) {
+  const Certification certification = certificationWith(realLimits());
+  // The same configuration, named in reverse.
+  std::vector<std::string> reversed = certification.jointNames();
+  std::reverse(reversed.begin(), reversed.end());
+  Eigen::MatrixXd values(2, 7);
+  values << 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7,
+            1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7;
+  const Eigen::MatrixXd reordered = certification.reorder(reversed, values);
+  for (int axis = 0; axis < 7; ++axis) {
+    EXPECT_DOUBLE_EQ(reordered(0, axis), values(0, 6 - axis));
+    EXPECT_DOUBLE_EQ(reordered(1, axis), values(1, 6 - axis));
+  }
+}
+
+TEST(JointOrder, RefusesAConfigurationThatIsMissingAJoint) {
+  const Certification certification = certificationWith(realLimits());
+  std::vector<std::string> short_list = certification.jointNames();
+  short_list.pop_back();
+  const Eigen::MatrixXd values = Eigen::MatrixXd::Zero(2, 6);
+  EXPECT_THROW(certification.reorder(short_list, values),
+               std::invalid_argument);
+}
+
+TEST(JointOrder, RefusesAJointTheArmDoesNotHave) {
+  const Certification certification = certificationWith(realLimits());
+  std::vector<std::string> wrong = certification.jointNames();
+  wrong[3] = "shoulder_pan_joint";  // a UR's name, on a KUKA
+  EXPECT_THROW(certification.reorder(wrong, Eigen::MatrixXd::Zero(2, 7)),
+               std::invalid_argument);
+}
+
+TEST(Retiming, TimesAPathAndStaysInsideTheLimits) {
+  const Certification certification = certificationWith(realLimits());
+  Eigen::MatrixXd path(3, 7);
+  path.setZero();
+  path.row(0) << 0.0, 0.3, 0.0, -1.2, 0.0, 1.0, 0.0;
+  path.row(1) << 0.4, 0.6, 0.0, -1.0, 0.0, 0.8, 0.0;
+  path.row(2) << 0.8, 0.9, 0.0, -0.8, 0.0, 0.6, 0.0;
+
+  const tat::Certificate light = certification.fromPath(path, 0.0);
+  ASSERT_TRUE(light.parameterized) << light.reason;
+  EXPECT_TRUE(light.certified());
+  EXPECT_GT(light.trajectory.duration, 0.0);
+  ASSERT_EQ(light.torque.size(), 1u);
+  EXPECT_LE(light.torque.front().max_utilization, 1.0);
+
+  // The same path with 7 kg on the flange cannot be driven as fast:
+  // holding the load costs torque before any of it goes into motion.
+  const tat::Certificate loaded = certification.fromPath(path, 7.0);
+  ASSERT_TRUE(loaded.parameterized) << loaded.reason;
+  EXPECT_TRUE(loaded.certified());
+  EXPECT_GT(loaded.trajectory.duration, light.trajectory.duration);
+}
+
+/// The sampling convention, which is the prototype's and is easy to
+/// get wrong: the samples are spread evenly over the duration, with
+/// enough of them that no gap is coarser than the configured period.
+/// So the spacing is the period or finer, never exactly the period
+/// unless the duration happens to divide by it.
+TEST(Retiming, SamplesEvenlyAndNoCoarserThanTheConfiguredPeriod) {
+  const Certification certification = certificationWith(realLimits());
+  Eigen::MatrixXd path(2, 7);
+  path.row(0) << 0.0, 0.3, 0.0, -1.2, 0.0, 1.0, 0.0;
+  path.row(1) << 0.9, 0.9, 0.2, -0.6, 0.1, 0.5, 0.3;
+  const tat::Certificate certificate = certification.fromPath(path, 0.0);
+  ASSERT_TRUE(certificate.parameterized) << certificate.reason;
+  const Eigen::VectorXd &times = certificate.trajectory.times;
+  const double period = certification.parameters().sample_period_s;
+  ASSERT_GT(times.size(), 2);
+  EXPECT_DOUBLE_EQ(times(0), 0.0);
+  EXPECT_DOUBLE_EQ(times(times.size() - 1), certificate.trajectory.duration);
+  const double spacing = times(1) - times(0);
+  EXPECT_LE(spacing, period);
+  EXPECT_GT(spacing, 0.5 * period) << "many more samples than asked for";
+  for (int row = 0; row + 1 < times.size(); ++row)
+    EXPECT_NEAR(times(row + 1) - times(row), spacing, 1e-12);
+}
+
+TEST(AsGiven, JudgesTheTimingItWasHandedRatherThanOneOfItsOwn) {
+  const Certification certification = certificationWith(realLimits());
+  // Standing still at full extension: no motion, so whatever torque
+  // this needs is gravity alone, and it cannot be reduced by going
+  // slower. 7 kg held out at the end of the arm is the case the whole
+  // library exists for.
+  Eigen::MatrixXd positions(2, 7);
+  positions.setZero();
+  positions.row(0) << 0.0, 1.57, 0.0, 0.0, 0.0, 0.0, 0.0;
+  positions.row(1) = positions.row(0);
+  const Eigen::MatrixXd still = Eigen::MatrixXd::Zero(2, 7);
+  Eigen::VectorXd times(2);
+  times << 0.0, 1.0;
+
+  const auto light =
+      certification.asGiven(times, positions, still, still, 0.0);
+  const auto loaded =
+      certification.asGiven(times, positions, still, still, 7.0);
+  EXPECT_GT(loaded.max_utilization, light.max_utilization)
+      << "a payload must cost torque even at a standstill";
+  EXPECT_EQ(light.samples, 2);
+}
+
+TEST(Derivatives, DifferentiatesAPathItWasGivenNoDerivativesFor) {
+  // t^3 on one axis, exactly representable by a cubic, so the fitted
+  // spline is the function itself and its derivatives are 3t^2 and 6t.
+  Eigen::VectorXd times(5);
+  times << 0.0, 0.25, 0.5, 0.75, 1.0;
+  Eigen::MatrixXd positions(5, 1);
+  for (int row = 0; row < times.size(); ++row)
+    positions(row, 0) = std::pow(times(row), 3);
+
+  const auto derivatives = Certification::differentiate(times, positions);
+  for (int row = 0; row < times.size(); ++row) {
+    EXPECT_NEAR(derivatives.velocities(row, 0), 3.0 * times(row) * times(row),
+                1e-12);
+    EXPECT_NEAR(derivatives.accelerations(row, 0), 6.0 * times(row), 1e-12);
+  }
+}
+
+TEST(AsGiven, AlsoReportsSpeedAgainstTheJointLimits) {
+  const Certification certification = certificationWith(realLimits());
+  Eigen::MatrixXd velocities(2, 7);
+  velocities.setZero();
+  // Axis 1's limit is 1.71 rad/s and axis 7's is 3.14.
+  velocities(0, 0) = 1.71 / 2.0;
+  velocities(1, 6) = 3.14 * 1.5;
+  EXPECT_NEAR(certification.maxVelocityFraction(velocities), 1.5, 1e-12);
+  EXPECT_DOUBLE_EQ(
+      certification.maxVelocityFraction(Eigen::MatrixXd::Zero(2, 7)), 0.0);
+}
+
+TEST(Derivatives, FallsBackToAParabolaOnThreeInstants) {
+  // Three points admit no cubic spline -- not-a-knot needs four
+  // breakpoints -- and a parabola through them is the interpolant
+  // rather than a choice. A three-point trajectory with timing is a
+  // perfectly ordinary thing for a caller to send.
+  Eigen::VectorXd times(3);
+  times << 0.0, 0.3, 0.9;
+  Eigen::MatrixXd positions(3, 2);
+  const auto value = [](double t) { return 2.0 * t * t - 0.5 * t + 1.0; };
+  const auto other = [](double t) { return -t * t + 3.0 * t; };
+  for (int row = 0; row < 3; ++row) {
+    positions(row, 0) = value(times(row));
+    positions(row, 1) = other(times(row));
+  }
+  const auto derivatives = Certification::differentiate(times, positions);
+  EXPECT_NE(derivatives.method.find("parabola"), std::string::npos);
+  for (int row = 0; row < 3; ++row) {
+    EXPECT_NEAR(derivatives.velocities(row, 0), 4.0 * times(row) - 0.5, 1e-12);
+    EXPECT_NEAR(derivatives.velocities(row, 1), -2.0 * times(row) + 3.0,
+                1e-12);
+    EXPECT_NEAR(derivatives.accelerations(row, 0), 4.0, 1e-12);
+    EXPECT_NEAR(derivatives.accelerations(row, 1), -2.0, 1e-12);
+  }
+}
+
+TEST(Derivatives, TwoInstantsAreAStraightLineAndSaySo) {
+  Eigen::VectorXd times(2);
+  times << 0.0, 2.0;
+  Eigen::MatrixXd positions(2, 1);
+  positions << 1.0, 5.0;
+  const auto derivatives = Certification::differentiate(times, positions);
+  EXPECT_DOUBLE_EQ(derivatives.velocities(0, 0), 2.0);
+  EXPECT_DOUBLE_EQ(derivatives.velocities(1, 0), 2.0);
+  EXPECT_DOUBLE_EQ(derivatives.accelerations(0, 0), 0.0);
+  EXPECT_NE(derivatives.method.find("straight line"), std::string::npos);
+}
+
+TEST(Derivatives, RefusesInstantsThatDoNotAdvance) {
+  Eigen::VectorXd times(3);
+  times << 0.0, 0.5, 0.5;
+  EXPECT_THROW(Certification::differentiate(times, Eigen::MatrixXd::Zero(3, 1)),
+               std::invalid_argument);
+}
+
+int main(int argc, char **argv) {
+  rclcpp::init(argc, argv);
+  ::testing::InitGoogleTest(&argc, argv);
+  const int result = RUN_ALL_TESTS();
+  rclcpp::shutdown();
+  return result;
+}

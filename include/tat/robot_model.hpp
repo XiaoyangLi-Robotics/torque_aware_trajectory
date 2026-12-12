@@ -25,6 +25,21 @@ struct Limits {
   Eigen::VectorXd dry_friction;  ///< Nm, per axis; zero, as in the prototype
 
   static Limits fromYaml(const std::string &path, int dof);
+
+  /// The same, taking the number of axes from the file itself. For a
+  /// caller that has the limits but not yet the model -- a ROS node
+  /// reads its configuration before it has a URDF to count joints in.
+  /// The model's constructor still checks the two agree.
+  static Limits fromYaml(const std::string &path);
+
+  /// Limits given directly, checked the same way. A ROS node's
+  /// parameters are YAML too, just loaded by someone else, and they
+  /// have to clear the same bar: no 300 Nm placeholder, nothing
+  /// non-positive. dry_friction may be left empty for zero friction,
+  /// as the prototype has it.
+  static Limits checked(const Eigen::VectorXd &velocity,
+                        const Eigen::VectorXd &torque,
+                        const Eigen::VectorXd &dry_friction = {});
 };
 
 /// One link's rigid-body parameters, as a dynamics engine holds them
@@ -71,6 +86,19 @@ class RobotModel {
              double payload_mass_kg = 0.0,
              const std::string &inertia_override_path = {},
              const Eigen::Vector3d &payload_offset = {0.0, 0.0, 0.05});
+  /// The same, from a URDF already in memory. A ROS node has one: the
+  /// description arrives as a parameter, not as a file it can open, and
+  /// in a deployed system there may be no file -- the description is
+  /// often assembled by xacro at launch. mesh_directory is only needed
+  /// if the model will also be used for collision geometry; inverse
+  /// dynamics never reads a mesh.
+  static RobotModel fromXml(const std::string &urdf_xml, const Limits &limits,
+                            double payload_mass_kg = 0.0,
+                            const std::string &inertia_override_path = {},
+                            const Eigen::Vector3d &payload_offset =
+                                {0.0, 0.0, 0.05},
+                            const std::string &mesh_directory = {});
+
   ~RobotModel();
   RobotModel(RobotModel &&) noexcept;
 
@@ -88,6 +116,11 @@ class RobotModel {
   /// relative to -- the collision checker needs both to load the same
   /// meshes this model's links were built from.
   const std::string &urdfPath() const { return urdf_path_; }
+  /// The movable joints, in the order this model expects a configuration
+  /// vector in. Whoever hands us joint values has their own order --
+  /// MoveIt's group order, or whatever a message carries -- and the two
+  /// are not the same; names are how the two get reconciled.
+  std::vector<std::string> jointNames() const;
   const std::string &meshDirectory() const { return mesh_directory_; }
   /// The scratch space pinocchio's algorithms write into. Exposed
   /// because the collision checker runs its own algorithms on this
@@ -104,6 +137,13 @@ class RobotModel {
   mutable std::unique_ptr<pinocchio::Data> data_;
   Limits limits_;
   double payload_mass_;
+  struct FromXml {};
+  RobotModel(FromXml, const std::string &urdf_xml, const Limits &limits,
+             double payload_mass_kg,
+             const std::string &inertia_override_path,
+             const Eigen::Vector3d &payload_offset,
+             const std::string &urdf_path,
+             const std::string &mesh_directory);
   std::string urdf_path_, mesh_directory_;
 };
 

@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://relaxng.org/ns/structure/1.0"?>
+<package format="3">
+  <name>torque_aware_trajectory_ros</name>
+  <version>0.3.0</version>
+  <description>
+    ROS 2 and MoveIt 2 wrapper around the torque_aware_trajectory
+    library: a certify_trajectory service, and a planning response
+    adapter that replaces MoveIt's time parameterization with one that
+    respects actuator torque. All the arithmetic lives in the library,
+    which does not depend on ROS; this package only moves messages in
+    and out of it.
+  </description>
+  <maintainer email="282325046+m18121435968-collab@users.noreply.github.com">Xiaoyang Li</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>rclcpp_components</depend>
+  <depend>pluginlib</depend>
+  <depend>trajectory_msgs</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>moveit_core</depend>
+  <depend>moveit_ros_planning</depend>
+
+  <exec_depend>rosidl_default_runtime</exec_depend>
+  <member_of_group>rosidl_interface_packages</member_of_group>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <moveit_core plugin="${prefix}/adapter_plugins.xml"/>
+  </export>
+</package>

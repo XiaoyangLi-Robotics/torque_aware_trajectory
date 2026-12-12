@@ -1,0 +1,289 @@
+// A node that answers one question: can this arm drive this trajectory?
+//
+// The service takes a JointTrajectory and a payload. If the trajectory
+// carries timing, it is judged on that timing -- the honest reading of
+// "can the arm do this" -- and if a retiming was asked for, the same
+// path comes back timed so that it can. Everything is reported per
+// axis, named, because a trajectory that uses 98% of axis 4 and 12% of
+// axis 1 is a different engineering situation from one that uses 55% of
+// everything.
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/header.hpp>
+#include <trajectory_msgs/msg/joint_trajectory.hpp>
+
+#include "torque_aware_trajectory_ros/certification.hpp"
+#include "torque_aware_trajectory_ros/srv/certify_trajectory.hpp"
+
+namespace torque_aware_trajectory_ros {
+namespace {
+
+using CertifyTrajectory = srv::CertifyTrajectory;
+
+double toSeconds(const builtin_interfaces::msg::Duration &duration) {
+  return static_cast<double>(duration.sec) +
+         1e-9 * static_cast<double>(duration.nanosec);
+}
+
+builtin_interfaces::msg::Duration toDuration(double seconds) {
+  builtin_interfaces::msg::Duration duration;
+  duration.sec = static_cast<int32_t>(seconds);
+  duration.nanosec = static_cast<uint32_t>(
+      std::lround((seconds - static_cast<double>(duration.sec)) * 1e9));
+  return duration;
+}
+
+/// Pull one field out of every point into a matrix, or return an empty
+/// matrix if any point is missing it. Partially filled velocities are
+/// treated as absent: guessing which half to trust is worse than
+/// saying the field was not usable.
+Eigen::MatrixXd column(
+    const std::vector<trajectory_msgs::msg::JointTrajectoryPoint> &points,
+    const std::vector<double> &(*field)(
+        const trajectory_msgs::msg::JointTrajectoryPoint &),
+    std::size_t width) {
+  for (const auto &point : points)
+    if (field(point).size() != width) return {};
+  Eigen::MatrixXd values(static_cast<int>(points.size()),
+                         static_cast<int>(width));
+  for (std::size_t row = 0; row < points.size(); ++row)
+    for (std::size_t axis = 0; axis < width; ++axis)
+      values(static_cast<int>(row), static_cast<int>(axis)) =
+          field(points[row])[axis];
+  return values;
+}
+
+const std::vector<double> &positionsOf(
+    const trajectory_msgs::msg::JointTrajectoryPoint &point) {
+  return point.positions;
+}
+const std::vector<double> &velocitiesOf(
+    const trajectory_msgs::msg::JointTrajectoryPoint &point) {
+  return point.velocities;
+}
+const std::vector<double> &accelerationsOf(
+    const trajectory_msgs::msg::JointTrajectoryPoint &point) {
+  return point.accelerations;
+}
+
+std::vector<double> toStdVector(const Eigen::VectorXd &values) {
+  return std::vector<double>(values.data(), values.data() + values.size());
+}
+
+}  // namespace
+
+class CertifyTrajectoryNode {
+ public:
+  explicit CertifyTrajectoryNode(const rclcpp::Node::SharedPtr &node)
+      : node_(node),
+        certification_(Certification::Parameters::declare(node, "")) {
+    service_ = node_->create_service<CertifyTrajectory>(
+        "certify_trajectory",
+        [this](const std::shared_ptr<CertifyTrajectory::Request> request,
+               std::shared_ptr<CertifyTrajectory::Response> response) {
+          serve(*request, *response);
+        });
+    RCLCPP_INFO(node_->get_logger(),
+                "certify_trajectory ready: %zu axes, default payload %.3f kg",
+                certification_.jointNames().size(),
+                certification_.parameters().payload_kg);
+  }
+
+ private:
+  void serve(const CertifyTrajectory::Request &request,
+             CertifyTrajectory::Response &response) {
+    try {
+      answer(request, response);
+    } catch (const std::exception &error) {
+      // A bad request is not a certified trajectory. Everything stays
+      // false and the reason goes in the message.
+      response.certified = false;
+      response.message = std::string("rejected: ") + error.what();
+      RCLCPP_WARN(node_->get_logger(), "%s", response.message.c_str());
+    }
+  }
+
+  void answer(const CertifyTrajectory::Request &request,
+              CertifyTrajectory::Response &response) {
+    const auto &points = request.trajectory.points;
+    if (points.size() < 2)
+      throw std::invalid_argument(
+          "a trajectory needs at least two points; one point is a pose");
+    const std::size_t width = request.trajectory.joint_names.size();
+    const Eigen::MatrixXd given_positions =
+        column(points, &positionsOf, width);
+    if (given_positions.size() == 0)
+      throw std::invalid_argument(
+          "every point must carry one position per name in joint_names");
+
+    const double payload = certification_.payloadOrDefault(request.payload_kg);
+    const Eigen::MatrixXd positions =
+        certification_.reorder(request.trajectory.joint_names,
+                               given_positions);
+    response.joint_names = certification_.jointNames();
+    response.torque_limit_nm = toStdVector(
+        certification_.modelFor(payload).limits().torque);
+
+    Eigen::VectorXd times(static_cast<int>(points.size()));
+    for (std::size_t row = 0; row < points.size(); ++row)
+      times(static_cast<int>(row)) = toSeconds(points[row].time_from_start);
+    response.had_timing = times(times.size() - 1) > 0.0;
+
+    std::string message;
+    if (response.had_timing) {
+      try {
+        // A point may carry velocities and accelerations or may not;
+        // column() gives back nothing unless every point carries the
+        // field in full, because trusting half of one is worse than
+        // admitting it was not usable.
+        const Eigen::MatrixXd given_velocities =
+            column(points, &velocitiesOf, width);
+        const Eigen::MatrixXd given_accelerations =
+            column(points, &accelerationsOf, width);
+        const bool derived =
+            given_velocities.size() == 0 || given_accelerations.size() == 0;
+        Eigen::MatrixXd velocities, accelerations;
+        std::string derivative_source;
+        if (!derived) {
+          velocities = certification_.reorder(request.trajectory.joint_names,
+                                              given_velocities);
+          accelerations = certification_.reorder(
+              request.trajectory.joint_names, given_accelerations);
+          derivative_source = "velocity and acceleration as given";
+        } else {
+          const auto derivatives =
+              Certification::differentiate(times, positions);
+          velocities = derivatives.velocities;
+          accelerations = derivatives.accelerations;
+          derivative_source =
+              "velocity and acceleration from " + derivatives.method +
+              ", not from the message";
+        }
+        const auto certificate = certification_.asGiven(
+            times, positions, velocities, accelerations, payload);
+        const double slack = 1.0 + certification_.parameters().tolerance;
+        response.max_utilization_as_given = certificate.max_utilization;
+        response.max_velocity_fraction_as_given =
+            certification_.maxVelocityFraction(velocities);
+        // Torque is what this library computes, but the question asked
+        // is whether the arm can drive this, and an axis asked to turn
+        // faster than it can is a no whatever the torque says.
+        const bool within_torque = certificate.max_utilization <= slack;
+        const bool within_speed =
+            response.max_velocity_fraction_as_given <= slack;
+        response.certified_as_given = within_torque && within_speed;
+        response.peak_torque_nm = toStdVector(certificate.peak_torque);
+        response.peak_utilization = toStdVector(certificate.peak_utilization);
+        message = "judged on its own timing (" + derivative_source +
+                  "): torque peaks at " +
+                  std::to_string(certificate.max_utilization) +
+                  " of limit and speed at " +
+                  std::to_string(response.max_velocity_fraction_as_given) +
+                  " of limit, so " +
+                  (response.certified_as_given
+                       ? "within limits"
+                       : std::string("over the ") +
+                             (within_torque ? "velocity"
+                                            : (within_speed ? "torque"
+                                                            : "torque and "
+                                                              "velocity")) +
+                             " limits");
+      } catch (const std::exception &error) {
+        // Judging the timing it came with and offering a timing that
+        // works are two separate services. Failing at the first is
+        // worth saying and is no reason to withhold the second.
+        message = std::string("could not judge its own timing: ") +
+                  error.what();
+      }
+    } else {
+      message =
+          "no timing: all points are at zero time, so this is a path and "
+          "has no torque. Nothing was judged as given";
+    }
+
+    if (request.retime) {
+      const auto certificate = certification_.fromPath(positions, payload);
+      if (!certificate.parameterized) {
+        message += "; retiming failed: " + certificate.reason;
+      } else {
+        response.retimed_available = true;
+        response.certified_retimed = certificate.certified();
+        response.max_utilization_retimed =
+            certificate.torque.front().max_utilization;
+        response.duration_sec = certificate.trajectory.duration;
+        response.solver_duration_sec = certificate.solver_duration;
+        response.retimed = toMessage(certificate.trajectory,
+                                     request.trajectory.header);
+        response.peak_torque_nm =
+            toStdVector(certificate.torque.front().peak_torque);
+        response.peak_utilization =
+            toStdVector(certificate.torque.front().peak_utilization);
+        message += "; retimed to " +
+                   std::to_string(certificate.trajectory.duration) +
+                   " s at " +
+                   std::to_string(
+                       certificate.torque.front().max_utilization) +
+                   " of limit";
+      }
+    }
+
+    // Certified means everything that was judged passed. A path with no
+    // timing is not evidence either way, so it does not count against
+    // the answer -- but a retiming that was asked for and failed does.
+    response.certified =
+        (!response.had_timing || response.certified_as_given) &&
+        (!request.retime ||
+         (response.retimed_available && response.certified_retimed));
+    response.message = message;
+    RCLCPP_INFO(node_->get_logger(), "certify_trajectory: %s",
+                message.c_str());
+  }
+
+  trajectory_msgs::msg::JointTrajectory toMessage(
+      const tat::SampledTrajectory &trajectory,
+      const std_msgs::msg::Header &header) const {
+    trajectory_msgs::msg::JointTrajectory message;
+    message.header = header;
+    message.joint_names = certification_.jointNames();
+    message.points.reserve(static_cast<std::size_t>(trajectory.times.size()));
+    for (int row = 0; row < trajectory.times.size(); ++row) {
+      trajectory_msgs::msg::JointTrajectoryPoint point;
+      point.time_from_start = toDuration(trajectory.times(row));
+      point.positions = toStdVector(trajectory.positions.row(row).transpose());
+      point.velocities =
+          toStdVector(trajectory.velocities.row(row).transpose());
+      point.accelerations =
+          toStdVector(trajectory.accelerations.row(row).transpose());
+      message.points.push_back(std::move(point));
+    }
+    return message;
+  }
+
+  rclcpp::Node::SharedPtr node_;
+  Certification certification_;
+  rclcpp::Service<CertifyTrajectory>::SharedPtr service_;
+};
+
+}  // namespace torque_aware_trajectory_ros
+
+int main(int argc, char **argv) {
+  rclcpp::init(argc, argv);
+  auto node = std::make_shared<rclcpp::Node>("torque_certifier");
+  try {
+    torque_aware_trajectory_ros::CertifyTrajectoryNode certifier(node);
+    rclcpp::spin(node);
+  } catch (const std::exception &error) {
+    // Starting up without usable limits or a description is fatal: a
+    // certifier that cannot certify should not sit there accepting
+    // requests.
+    RCLCPP_FATAL(node->get_logger(), "%s", error.what());
+    rclcpp::shutdown();
+    return 1;
+  }
+  rclcpp::shutdown();
+  return 0;
+}

@@ -13,11 +13,19 @@ It began as a PyBullet prototype in a graduate course project; this
 repository is the port of its certification half to C++, so it can run
 inside a standard planning pipeline instead of beside one.
 
-Status: **stage 2** -- the core library computes what the prototype
-computed. On the prototype's own 180 trials the two agree on trajectory
+Status: **stage 3** -- the core library computes what the prototype
+computed, and a ROS 2 package wraps it: a certification service and a
+MoveIt planning response adapter that replaces the pipeline's time
+parameterization. No demo yet.
+
+The library itself still does not depend on ROS. It is a plain CMake
+package; the wrapper in `ros/` finds it with `find_package` like any
+other dependency, which is the arrangement, not an accident.
+
+On the prototype's own 180 trials the two agree on trajectory
 duration to 1.8e-5 relative, on required torque to 3.3e-5 relative, on
 all 360 torque certification verdicts, and on all 180 trajectory-level
-collision verdicts. No ROS layer yet.
+collision verdicts.
 
 ## Layout
 
@@ -31,6 +39,8 @@ src/          the library
 models/       the arm model, vendored so results do not depend on a pip
               package (see models/kuka_iiwa/PROVENANCE.md for where it
               came from and under which licences)
+ros/          the ROS 2 and MoveIt 2 wrapper, in its own ament package;
+              nothing above this line depends on ROS
 test/golden/  what the PyBullet prototype computes, recorded run by run;
               the C++ side is graded against these files
 tools/        the exporter that produced them, run against the prototype
@@ -46,6 +56,10 @@ source /opt/ros/jazzy/setup.bash
 cmake -S . -B build && cmake --build build -j
 ./build/hello_world
 ```
+
+For the ROS wrapper, install the library somewhere first and point
+colcon at it; `ros/torque_aware_trajectory_ros/README.md` has the
+commands and describes the service and the adapter.
 
 ### Versions, and why they are pinned
 
@@ -72,7 +86,8 @@ general hygiene:
 
 ### The tests
 
-`ctest` runs seven. Four check one thing each against the prototype --
+`ctest` runs seven in the library, and `colcon test` another 21 cases
+in the ROS package. Four check one thing each against the prototype --
 the spline fit, inverse dynamics, the time-rescaling loop, and the
 feasibility rules -- and three check the pipeline:
 

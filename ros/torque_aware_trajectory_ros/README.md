@@ -1,0 +1,138 @@
+# torque_aware_trajectory_ros
+
+The ROS 2 and MoveIt 2 wrapper around `torque_aware_trajectory`. Two
+entry points, one shared layer, and no arithmetic of its own:
+
+| | |
+|---|---|
+| `certify_trajectory` service | ask whether an arm can drive a given trajectory, and get a timing that it can |
+| `TorqueAwareTimeParameterization` | a MoveIt `PlanningResponseAdapter` that replaces the pipeline's time parameterization |
+| `Certification` | what both use: parameters, joint-name matching, and the calls into the library |
+
+The library underneath does not depend on ROS and this package does not
+change that. It depends on the library the way it depends on any other
+CMake package.
+
+## Building
+
+The library first, installed somewhere this package can find it:
+
+```
+source /opt/ros/jazzy/setup.bash
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$PWD/install
+cmake --build build -j --target install
+```
+
+Then this package:
+
+```
+cd ros
+colcon build --cmake-args -DCMAKE_PREFIX_PATH=$PWD/../install
+colcon test && colcon test-result --all --verbose
+```
+
+## The service
+
+```
+ros2 launch torque_aware_trajectory_ros certify_trajectory.launch.py
+ros2 service call /certify_trajectory \
+  torque_aware_trajectory_ros/srv/CertifyTrajectory "{...}"
+```
+
+The request is a `JointTrajectory` and a payload mass. What comes back
+depends on what went in, and the `message` field always says which:
+
+* **A trajectory with timing** is judged on that timing. That is the
+  honest reading of "can the arm do this": the timing is the question,
+  not an input to be replaced. If its points carry velocities and
+  accelerations, those are used; if not, they are interpolated from the
+  positions and the response says so, because the number depends on
+  which interpolant was available -- a cubic spline through four points
+  or more, a parabola through three, a straight line through two.
+* **A path with no timing** -- every point at time zero -- has no
+  torque, and nothing is judged. Saying so is more useful than
+  inventing a timing and reporting on that.
+* **A retiming** is returned unless `retime` is false: the same path,
+  timed so the torque limits hold, sampled at the configured period.
+
+Two details worth knowing before reading a response:
+
+**Joints are matched by name, never by position.** MoveIt's group
+order, a message's order and the URDF's order are three different
+orders. A request that omits a joint the arm has is refused rather than
+padded, because a torque computed from a partial configuration is not
+the robot's torque.
+
+**Speed is reported alongside torque.** This library computes torque,
+but a caller asking whether the arm can drive something is owed the
+other answer too: a trajectory can sit well inside every torque limit
+and still ask an axis to turn faster than it can.
+
+## The adapter
+
+MoveIt's planners return a path with no timing; an adapter decides how
+fast to traverse it. The stock ones work from velocity and acceleration
+limits, which are properties of the joints rather than of the arm --
+they do not know the configuration, gravity, or the payload. An arm
+holding 7 kg at full extension can be inside every velocity and
+acceleration limit and still be asking its elbow for more than it has.
+
+Put this adapter in the pipeline in place of the stock parameterization:
+
+```yaml
+ompl:
+  planning_plugins:
+    - ompl_interface/OMPLPlanner
+  response_adapters:
+    - default_planning_response_adapters/ValidateSolution
+    - torque_aware_trajectory_ros/TorqueAwareTimeParameterization
+    - default_planning_response_adapters/DisplayMotionPath
+```
+
+The planner stays MoveIt's own OMPL RRTConnect. Only the timing changes.
+
+It reads its parameters from the namespace MoveIt gives it, so they go
+under the adapter's own name:
+
+```yaml
+torque_aware_time_parameterization:
+  payload_kg: 7.0
+  torque_limits_nm: [176.0, 176.0, 110.0, 110.0, 110.0, 40.0, 40.0]
+  velocity_limits_rad_s: [1.71, 1.71, 1.75, 2.27, 2.44, 3.14, 3.14]
+  acceleration_limit_rad_s2: 60.0
+  sample_period_s: 0.02
+```
+
+`config/torque_certification.yaml` is the full list with comments.
+
+**A misconfigured adapter fails the response; it does not wave it
+through.** No limits, a 300 Nm placeholder where a published limit
+should be, no robot description, a path that gravity alone puts over a
+limit: each of those marks the planning response failed. An adapter
+that cannot tell whether a trajectory is within the limits must not
+hand it to a controller as if it had checked. A plan that failed before
+the adapter ran is left exactly as it was -- someone else's failure is
+not ours to relabel.
+
+## What is tested, and what that leaves
+
+`colcon test` runs 21 cases over two suites.
+
+`test_certification` covers what the wrapper does on its own: reading
+parameters, refusing the URDF's 300 Nm placeholder, refusing to start
+with no limits or no robot, reordering joints by name, refusing a joint
+the arm does not have or a configuration missing one, the sampling
+convention, the derivative fallbacks, and that 7 kg costs torque at a
+standstill and time over a path.
+
+`test_adapter` loads the plugin through pluginlib under the name and
+base class MoveIt looks it up by, then puts an untimed three-waypoint
+path through it: the result comes back sampled, monotone in time,
+carrying velocities, marked succeeded -- and slower with 7 kg on the
+flange than without, which is the entire point of the adapter.
+
+What that does not cover: a full `move_group` run with a planner and a
+planning scene, and RViz. Those are the demo, which is the next stage.
+The arm's URDF also names its meshes with plain relative paths, which
+MoveIt cannot resolve -- harmless here, since none of this reads the
+geometry, but it has to be fixed before anything is displayed.

@@ -1,0 +1,256 @@
+#include "torque_aware_trajectory_ros/certification.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+#include <tat/path.hpp>
+#include <tat/spline.hpp>
+#include <tat/time_parameterizer.hpp>
+#include <tat/torque_checker.hpp>
+
+namespace torque_aware_trajectory_ros {
+namespace {
+
+/// Declare a parameter unless somebody already has. MoveIt declares
+/// robot_description on the nodes this adapter is loaded into, and
+/// declaring it twice throws.
+template <typename T>
+T parameterOr(const rclcpp::Node::SharedPtr &node, const std::string &name,
+              const T &fallback) {
+  if (!node->has_parameter(name)) node->declare_parameter<T>(name, fallback);
+  return node->get_parameter(name).get_value<T>();
+}
+
+Eigen::VectorXd toVector(const std::vector<double> &values) {
+  Eigen::VectorXd vector(static_cast<int>(values.size()));
+  for (std::size_t index = 0; index < values.size(); ++index)
+    vector(static_cast<int>(index)) = values[index];
+  return vector;
+}
+
+std::string joined(const std::vector<std::string> &names) {
+  std::string text;
+  for (const auto &name : names) text += (text.empty() ? "" : ", ") + name;
+  return text;
+}
+
+}  // namespace
+
+Certification::Parameters Certification::Parameters::declare(
+    const rclcpp::Node::SharedPtr &node, const std::string &prefix) {
+  const std::string scope = prefix.empty() ? "" : prefix + ".";
+  Parameters parameters;
+
+  // The description is shared with the rest of the system, so it is
+  // read from the global name first; a scoped one overrides it, which
+  // is useful for a node that certifies an arm it is not driving.
+  parameters.robot_description =
+      parameterOr<std::string>(node, scope + "robot_description", "");
+  if (parameters.robot_description.empty())
+    parameters.robot_description =
+        parameterOr<std::string>(node, "robot_description", "");
+  if (parameters.robot_description.empty())
+    throw std::runtime_error(
+        "no robot_description: there is nothing to compute torque for. "
+        "Pass the URDF as the robot_description parameter, as the rest of "
+        "a MoveIt system does.");
+
+  parameters.limits_yaml =
+      parameterOr<std::string>(node, scope + "limits_yaml", "");
+  parameters.inertia_yaml =
+      parameterOr<std::string>(node, scope + "inertia_yaml", "");
+  parameters.torque_limits_nm = toVector(parameterOr<std::vector<double>>(
+      node, scope + "torque_limits_nm", {}));
+  parameters.velocity_limits_rad_s = toVector(parameterOr<std::vector<double>>(
+      node, scope + "velocity_limits_rad_s", {}));
+  parameters.acceleration_limit_rad_s2 = parameterOr<double>(
+      node, scope + "acceleration_limit_rad_s2", 0.0);
+  parameters.payload_kg = parameterOr<double>(node, scope + "payload_kg", 0.0);
+  const auto offset = parameterOr<std::vector<double>>(
+      node, scope + "payload_offset_m", {0.0, 0.0, 0.05});
+  if (offset.size() != 3)
+    throw std::runtime_error("payload_offset_m needs three numbers");
+  parameters.payload_offset_m = {offset[0], offset[1], offset[2]};
+  parameters.sample_period_s =
+      parameterOr<double>(node, scope + "sample_period_s", 0.02);
+  parameters.max_waypoint_spacing_rad =
+      parameterOr<double>(node, scope + "max_waypoint_spacing_rad", 0.01);
+  parameters.tolerance = parameterOr<double>(node, scope + "tolerance", 0.0);
+
+  if (parameters.limits_yaml.empty() &&
+      (parameters.torque_limits_nm.size() == 0 ||
+       parameters.velocity_limits_rad_s.size() == 0))
+    throw std::runtime_error(
+        "no limits: give either limits_yaml, or both torque_limits_nm and "
+        "velocity_limits_rad_s. The URDF's own effort limits are not used "
+        "-- on the bundled arm they are a 300 Nm placeholder on every "
+        "axis, which would certify almost anything.");
+  if (parameters.sample_period_s <= 0.0)
+    throw std::runtime_error("sample_period_s must be positive");
+  if (parameters.max_waypoint_spacing_rad <= 0.0)
+    throw std::runtime_error("max_waypoint_spacing_rad must be positive");
+  if (parameters.tolerance < 0.0)
+    throw std::runtime_error(
+        "a negative tolerance is not a stricter limit, it is a mistake; "
+        "lower the limits instead");
+  return parameters;
+}
+
+Certification::Certification(Parameters parameters)
+    : parameters_(std::move(parameters)),
+      limits_(parameters_.limits_yaml.empty()
+                  ? tat::Limits::checked(parameters_.velocity_limits_rad_s,
+                                         parameters_.torque_limits_nm)
+                  : tat::Limits::fromYaml(parameters_.limits_yaml)) {
+  joint_names_ = modelFor(parameters_.payload_kg).jointNames();
+}
+
+const tat::RobotModel &Certification::modelFor(double payload_kg) const {
+  if (payload_kg < 0.0)
+    throw std::invalid_argument("a payload cannot have negative mass");
+  const long key = std::lround(payload_kg * 1000.0);
+  const std::lock_guard<std::mutex> lock(mutex_);
+  const auto found = models_.find(key);
+  if (found != models_.end()) return *found->second;
+  auto model = std::make_unique<tat::RobotModel>(tat::RobotModel::fromXml(
+      parameters_.robot_description, limits_, payload_kg,
+      parameters_.inertia_yaml, parameters_.payload_offset_m));
+  const tat::RobotModel &reference = *model;
+  models_.emplace(key, std::move(model));
+  return reference;
+}
+
+Eigen::MatrixXd Certification::reorder(const std::vector<std::string> &names,
+                                      const Eigen::MatrixXd &values) const {
+  if (values.cols() != static_cast<int>(names.size()))
+    throw std::invalid_argument(
+        "one column per named joint is required, got " +
+        std::to_string(values.cols()) + " columns for " +
+        std::to_string(names.size()) + " names");
+  Eigen::MatrixXd reordered(values.rows(),
+                            static_cast<int>(joint_names_.size()));
+  for (std::size_t axis = 0; axis < joint_names_.size(); ++axis) {
+    const auto found =
+        std::find(names.begin(), names.end(), joint_names_[axis]);
+    if (found == names.end())
+      throw std::invalid_argument(
+          "the arm's joint " + joint_names_[axis] +
+          " is not among the joints given (" + joined(names) +
+          "). Every movable joint has to be there: a torque computed from "
+          "a partial configuration is not the robot's torque.");
+    reordered.col(static_cast<int>(axis)) =
+        values.col(static_cast<int>(std::distance(names.begin(), found)));
+  }
+  return reordered;
+}
+
+tat::Certificate Certification::fromPath(const Eigen::MatrixXd &waypoints,
+                                         double payload_kg) const {
+  tat::TrajectoryCertifier::Request request;
+  request.waypoints = waypoints;
+  request.max_waypoint_spacing = parameters_.max_waypoint_spacing_rad;
+  request.parameterization.velocity_limits = limits_.velocity;
+  if (parameters_.acceleration_limit_rad_s2 > 0.0)
+    request.parameterization.acceleration_limits =
+        Eigen::VectorXd::Constant(waypoints.cols(),
+                                  parameters_.acceleration_limit_rad_s2);
+  request.parameterization.torque_model = &modelFor(payload_kg);
+  request.parameterization.sample_period = parameters_.sample_period_s;
+  return tat::TrajectoryCertifier::certify(request);
+}
+
+tat::TorqueCertificate Certification::asGiven(
+    const Eigen::VectorXd &times, const Eigen::MatrixXd &positions,
+    const Eigen::MatrixXd &velocities, const Eigen::MatrixXd &accelerations,
+    double payload_kg) const {
+  tat::SampledTrajectory trajectory;
+  trajectory.times = times;
+  trajectory.duration = times.size() > 0 ? times(times.size() - 1) : 0.0;
+  trajectory.positions = positions;
+  trajectory.velocities = velocities;
+  trajectory.accelerations = accelerations;
+  return tat::TorqueChecker(modelFor(payload_kg)).check(trajectory);
+}
+
+double Certification::maxVelocityFraction(
+    const Eigen::MatrixXd &velocities) const {
+  if (velocities.cols() != limits_.velocity.size())
+    throw std::invalid_argument("one velocity per axis is required");
+  double largest = 0.0;
+  for (int row = 0; row < velocities.rows(); ++row)
+    for (int axis = 0; axis < velocities.cols(); ++axis)
+      largest = std::max(largest, std::abs(velocities(row, axis)) /
+                                      limits_.velocity(axis));
+  return largest;
+}
+
+Certification::Derivatives Certification::differentiate(
+    const Eigen::VectorXd &times, const Eigen::MatrixXd &positions) {
+  // Not what the sender meant, necessarily -- only the sender knows
+  // that -- which is why every answer built on this says so.
+  if (times.size() != positions.rows())
+    throw std::invalid_argument("one instant per configuration is required");
+  for (int row = 0; row + 1 < times.size(); ++row)
+    if (!(times(row + 1) > times(row)))
+      throw std::invalid_argument(
+          "the instants must increase; two samples at the same time have no "
+          "velocity between them");
+
+  Derivatives derivatives;
+  const int samples = static_cast<int>(times.size());
+  if (samples >= 4) {
+    // A not-a-knot cubic, the same fit the parameterization uses, so
+    // that a trajectory judged as given and the same path retimed are
+    // not being read through two different lenses.
+    const tat::CubicPath path =
+        tat::CubicPath::notAKnotThrough(times, positions);
+    derivatives.velocities = path.evaluate(times, 1);
+    derivatives.accelerations = path.evaluate(times, 2);
+    derivatives.method = "a not-a-knot cubic spline through the instants";
+  } else if (samples == 3) {
+    // Three points determine a parabola, which is the interpolant, not
+    // a choice: no cubic is defined and a cubic spline needs four
+    // breakpoints. Lagrange form, differentiated.
+    const double first = times(1) - times(0), second = times(2) - times(1),
+                 span = times(2) - times(0);
+    derivatives.velocities.resize(3, positions.cols());
+    derivatives.accelerations.resize(3, positions.cols());
+    for (int axis = 0; axis < positions.cols(); ++axis) {
+      const double left = positions(0, axis), middle = positions(1, axis),
+                   right = positions(2, axis);
+      // q(t) = a t^2 + b t + c about times(0).
+      const double a = ((right - left) / span - (middle - left) / first) /
+                       second;
+      const double b = (middle - left) / first - a * first;
+      for (int row = 0; row < 3; ++row) {
+        const double t = times(row) - times(0);
+        derivatives.velocities(row, axis) = 2.0 * a * t + b;
+        derivatives.accelerations(row, axis) = 2.0 * a;
+      }
+    }
+    derivatives.method = "a parabola through the three instants";
+  } else if (samples == 2) {
+    // Two points are a straight line: constant velocity, no
+    // acceleration. Which is almost certainly not what will be driven,
+    // and is the only thing the data supports.
+    derivatives.velocities = Eigen::MatrixXd::Constant(2, positions.cols(), 0.0);
+    const double gap = times(1) - times(0);
+    for (int axis = 0; axis < positions.cols(); ++axis) {
+      const double rate = (positions(1, axis) - positions(0, axis)) / gap;
+      derivatives.velocities(0, axis) = rate;
+      derivatives.velocities(1, axis) = rate;
+    }
+    derivatives.accelerations =
+        Eigen::MatrixXd::Zero(2, positions.cols());
+    derivatives.method =
+        "a straight line between the two instants, so constant velocity and "
+        "no acceleration at all";
+  } else {
+    throw std::invalid_argument(
+        "a single instant has no velocity; nothing can be judged");
+  }
+  return derivatives;
+}
+
+}  // namespace torque_aware_trajectory_ros

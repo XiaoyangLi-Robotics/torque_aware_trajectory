@@ -26,7 +26,13 @@ add_library(torque_aware
   src/trajectory_certifier.cpp
   src/time_parameterizer.cpp)
 target_include_directories(torque_aware PUBLIC
-  ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+# A static archive that something else links into a shared object -- a
+# ROS plugin, for instance -- has to be position independent, or the
+# link fails with a relocation error against Eigen's cache-size
+# statics.
+set_target_properties(torque_aware PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Keep the compiler from contracting a multiply and an add into one
 # fused instruction. GCC does that by default, and the fused form is
 # *more* accurate -- which is the problem: this library's job is to
@@ -56,6 +62,47 @@ target_compile_definitions(hello_world PRIVATE TAT_REPO_DIR="${CMAKE_CURRENT_SOU
 # Tests. The golden data they are graded against is in test/golden,
 # exported from the PyBullet prototype -- see test/golden/README.md.
 # ---------------------------------------------------------------------
+# Installed so that something outside this project can find_package it,
+# which is how the ROS wrapper in ros/ gets at it: it depends on this
+# library the way it depends on any other CMake package, and this
+# library knows nothing about it.
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+install(TARGETS torque_aware EXPORT torque_awareTargets
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY include/tat DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(EXPORT torque_awareTargets
+  FILE torque_awareTargets.cmake
+  NAMESPACE torque_aware::
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/torque_aware)
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/torque_awareConfig.cmake.in
+"@PACKAGE_INIT@
+include(CMakeFindDependencyMacro)
+find_dependency(pinocchio)
+find_dependency(coal)
+find_dependency(toppra)
+find_dependency(yaml-cpp)
+include(\"\${CMAKE_CURRENT_LIST_DIR}/torque_awareTargets.cmake\")
+")
+configure_package_config_file(
+  ${CMAKE_CURRENT_BINARY_DIR}/torque_awareConfig.cmake.in
+  ${CMAKE_CURRENT_BINARY_DIR}/torque_awareConfig.cmake
+  INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/torque_aware)
+write_basic_package_version_file(
+  ${CMAKE_CURRENT_BINARY_DIR}/torque_awareConfigVersion.cmake
+  VERSION 0.3.0 COMPATIBILITY SameMinorVersion)
+install(FILES
+  ${CMAKE_CURRENT_BINARY_DIR}/torque_awareConfig.cmake
+  ${CMAKE_CURRENT_BINARY_DIR}/torque_awareConfigVersion.cmake
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/torque_aware)
+# The model and the limits travel with the library: a ROS node that
+# wants the demo arm should not have to be told where this source tree
+# was.
+install(DIRECTORY config models
+  DESTINATION ${CMAKE_INSTALL_DATADIR}/torque_aware)
+
 option(TAT_BUILD_TESTS "Build the golden tests" ON)
 if(TAT_BUILD_TESTS)
   enable_testing()

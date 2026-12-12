@@ -1,0 +1,207 @@
+// Replaces MoveIt's time parameterization with one that knows what the
+// motors can do.
+//
+// MoveIt's planners return a path: an ordered list of configurations
+// with no timing. Something then has to decide how fast to traverse it,
+// and the stock adapters do that from velocity and acceleration limits
+// alone. Those are properties of the joints, not of the arm: the torque
+// an axis needs depends on the whole configuration, on gravity, and on
+// what the arm is carrying. An arm holding 7 kg at full extension can
+// be inside every velocity and acceleration limit and still be asking
+// its elbow for more than it has.
+//
+// This adapter runs the same TOPP-RA formulation the stock ones do, with
+// the arm's inverse dynamics added as a constraint, and writes the
+// result back into the response. It also logs what fraction of each
+// actuator the answer uses, which is the number a reviewer actually
+// wants.
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <moveit/planning_interface/planning_response_adapter.hpp>
+#include <moveit/robot_state/robot_state.hpp>
+#include <moveit/robot_trajectory/robot_trajectory.hpp>
+#include <pluginlib/class_list_macros.hpp>
+#include <rclcpp/logger.hpp>
+#include <rclcpp/logging.hpp>
+
+#include "torque_aware_trajectory_ros/certification.hpp"
+
+namespace torque_aware_trajectory_ros {
+
+class TorqueAwareTimeParameterization
+    : public planning_interface::PlanningResponseAdapter {
+ public:
+  void initialize(const rclcpp::Node::SharedPtr &node,
+                  const std::string &parameter_namespace) override {
+    logger_ = node->get_logger();
+    // A failure here is left to surface on first use rather than
+    // thrown: a planning pipeline that cannot load one adapter should
+    // say so on the trajectory it refuses, not die at startup with a
+    // stack trace from inside pluginlib.
+    try {
+      certification_ = std::make_unique<Certification>(
+          Certification::Parameters::declare(node, parameter_namespace));
+      RCLCPP_INFO(*logger_,
+                  "torque-aware time parameterization ready: %zu axes, "
+                  "payload %.3f kg",
+                  certification_->jointNames().size(),
+                  certification_->parameters().payload_kg);
+    } catch (const std::exception &error) {
+      unusable_ = error.what();
+      RCLCPP_ERROR(*logger_, "torque-aware time parameterization is not "
+                             "usable: %s", error.what());
+    }
+  }
+
+  std::string getDescription() const override {
+    return "TorqueAwareTimeParameterization";
+  }
+
+  void adapt(const planning_scene::PlanningSceneConstPtr & /*scene*/,
+             const planning_interface::MotionPlanRequest &request,
+             planning_interface::MotionPlanResponse &response) const override {
+    if (!response.trajectory || response.trajectory->empty()) {
+      // Nothing was planned. Not our failure, and not ours to report.
+      return;
+    }
+    if (!certification_) {
+      fail(response, "not configured: " + unusable_);
+      return;
+    }
+    try {
+      retime(request, response);
+    } catch (const std::exception &error) {
+      fail(response, error.what());
+    }
+  }
+
+ private:
+  void fail(planning_interface::MotionPlanResponse &response,
+            const std::string &why) const {
+    RCLCPP_ERROR(*logger_, "torque-aware time parameterization failed: %s",
+                 why.c_str());
+    // The path is left in place but the response is marked failed: a
+    // trajectory whose timing nobody vouched for must not be handed to
+    // a controller as if it had been.
+    response.error_code =
+        moveit::core::MoveItErrorCode(moveit_msgs::msg::MoveItErrorCodes::
+                                          FAILURE);
+  }
+
+  void retime(const planning_interface::MotionPlanRequest &request,
+              planning_interface::MotionPlanResponse &response) const {
+    robot_trajectory::RobotTrajectory &trajectory = *response.trajectory;
+    const moveit::core::JointModelGroup *group =
+        trajectory.getGroup() != nullptr
+            ? trajectory.getGroup()
+            : trajectory.getRobotModel()->getJointModelGroup(
+                  request.group_name);
+    if (group == nullptr)
+      throw std::runtime_error("the response names no joint model group");
+
+    // The group's joints, in the group's order, which is not the
+    // model's order. Names reconcile them; see Certification::reorder.
+    const std::vector<std::string> &group_joints =
+        group->getActiveJointModelNames();
+    const std::size_t waypoints = trajectory.getWayPointCount();
+    Eigen::MatrixXd path(static_cast<int>(waypoints),
+                         static_cast<int>(group_joints.size()));
+    for (std::size_t row = 0; row < waypoints; ++row) {
+      std::vector<double> values;
+      trajectory.getWayPoint(row).copyJointGroupPositions(group, values);
+      for (std::size_t axis = 0; axis < values.size(); ++axis)
+        path(static_cast<int>(row), static_cast<int>(axis)) = values[axis];
+    }
+
+    const double payload = certification_->parameters().payload_kg;
+    const tat::Certificate certificate =
+        certification_->fromPath(certification_->reorder(group_joints, path),
+                                 payload);
+    if (!certificate.parameterized)
+      throw std::runtime_error("no feasible timing for this path: " +
+                               certificate.reason);
+
+    // Hand back the retimed trajectory whatever the verdict, and say
+    // what the verdict was. A path that cannot be driven inside the
+    // torque limits at any speed is a planning failure, not a timing
+    // one: TOPP-RA slowing down cannot help if gravity alone exceeds a
+    // limit.
+    write(trajectory, group, group_joints, certificate);
+    const tat::TorqueCertificate &torque = certificate.torque.front();
+    if (!torque.certified) {
+      fail(response,
+           "the path cannot be driven inside the torque limits at any "
+           "speed: axis " +
+               std::to_string(torque.violations.front().axis + 1) +
+               " would need " +
+               std::to_string(torque.violations.front().torque) + " Nm of " +
+               std::to_string(torque.violations.front().limit) + " Nm");
+      return;
+    }
+    RCLCPP_INFO(*logger_,
+                "retimed %zu waypoints to %.3f s carrying %.3f kg; peak "
+                "actuator use %.1f%% (axis %d), solver %.1f ms",
+                waypoints, certificate.trajectory.duration, payload,
+                100.0 * torque.max_utilization,
+                1 + argmax(torque.peak_utilization),
+                1e3 * certificate.solver_duration);
+  }
+
+  /// Replace the trajectory's waypoints with the timed samples.
+  void write(robot_trajectory::RobotTrajectory &trajectory,
+             const moveit::core::JointModelGroup *group,
+             const std::vector<std::string> &group_joints,
+             const tat::Certificate &certificate) const {
+    // Start from a copy of the first waypoint so that joints outside
+    // the group keep whatever they had: this adapter retimes a group's
+    // motion and has no business changing the rest of the robot.
+    const moveit::core::RobotState reference = trajectory.getWayPoint(0);
+    const auto &model_joints = certification_->jointNames();
+    std::vector<int> model_of_group(group_joints.size());
+    for (std::size_t axis = 0; axis < group_joints.size(); ++axis) {
+      const auto found = std::find(model_joints.begin(), model_joints.end(),
+                                   group_joints[axis]);
+      model_of_group[axis] =
+          static_cast<int>(std::distance(model_joints.begin(), found));
+    }
+
+    const auto &sampled = certificate.trajectory;
+    trajectory.clear();
+    std::vector<double> positions(group_joints.size()),
+        velocities(group_joints.size()), accelerations(group_joints.size());
+    for (int row = 0; row < sampled.times.size(); ++row) {
+      moveit::core::RobotState state(reference);
+      for (std::size_t axis = 0; axis < group_joints.size(); ++axis) {
+        const int column = model_of_group[axis];
+        positions[axis] = sampled.positions(row, column);
+        velocities[axis] = sampled.velocities(row, column);
+        accelerations[axis] = sampled.accelerations(row, column);
+      }
+      state.setJointGroupPositions(group, positions);
+      state.setJointGroupVelocities(group, velocities);
+      state.setJointGroupAccelerations(group, accelerations);
+      state.update();
+      const double previous = row == 0 ? 0.0 : sampled.times(row - 1);
+      trajectory.addSuffixWayPoint(state, sampled.times(row) - previous);
+    }
+  }
+
+  static int argmax(const Eigen::VectorXd &values) {
+    int index = 0;
+    values.maxCoeff(&index);
+    return index;
+  }
+
+  std::unique_ptr<Certification> certification_;
+  std::string unusable_;
+  std::optional<rclcpp::Logger> logger_;
+};
+
+}  // namespace torque_aware_trajectory_ros
+
+PLUGINLIB_EXPORT_CLASS(
+    torque_aware_trajectory_ros::TorqueAwareTimeParameterization,
+    planning_interface::PlanningResponseAdapter)

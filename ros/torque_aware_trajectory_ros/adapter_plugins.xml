@@ -1,0 +1,12 @@
+<library path="torque_aware_adapters">
+  <class name="torque_aware_trajectory_ros/TorqueAwareTimeParameterization"
+         type="torque_aware_trajectory_ros::TorqueAwareTimeParameterization"
+         base_class_type="planning_interface::PlanningResponseAdapter">
+    <description>
+      Replaces the planning pipeline's time parameterization with one
+      that holds the trajectory to the arm's published torque limits,
+      with a payload at the end effector, and reports what fraction of
+      each actuator it uses.
+    </description>
+  </class>
+</library>

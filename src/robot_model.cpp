@@ -111,16 +111,22 @@ InertiaOverride InertiaOverride::fromYaml(const std::string &path,
       "change the robot being modelled");
 }
 
-Limits Limits::fromYaml(const std::string &path, int dof) {
-  const YAML::Node document = YAML::LoadFile(path);
-  // The limits live under a "robot" node, as they do in the prototype's
-  // own configs/robot_config.yaml this file was copied from.
-  const YAML::Node file = document["robot"] ? document["robot"] : document;
+Limits Limits::checked(const Eigen::VectorXd &velocity,
+                       const Eigen::VectorXd &torque,
+                       const Eigen::VectorXd &dry_friction) {
+  if (velocity.size() != torque.size())
+    throw std::runtime_error("one velocity limit and one torque limit per "
+                             "axis are required");
   Limits limits;
-  limits.velocity = readLimit(file, "real_velocity_limits_rad_s", dof);
-  limits.torque = readLimit(file, "published_maximum_joint_torque_nm", dof);
-  limits.dry_friction = readLimit(file, "dry_friction_coefficients", dof);
-  for (int axis = 0; axis < dof; ++axis) {
+  limits.velocity = velocity;
+  limits.torque = torque;
+  limits.dry_friction = dry_friction.size() == 0
+                            ? Eigen::VectorXd::Zero(torque.size()).eval()
+                            : dry_friction;
+  if (limits.dry_friction.size() != torque.size())
+    throw std::runtime_error("dry friction must have one value per axis, or "
+                             "none at all");
+  for (int axis = 0; axis < torque.size(); ++axis) {
     if (limits.torque(axis) == RobotModel::kUrdfPlaceholderTorque)
       throw std::runtime_error(
           "axis " + std::to_string(axis + 1) +
@@ -132,18 +138,68 @@ Limits Limits::fromYaml(const std::string &path, int dof) {
   return limits;
 }
 
+Limits Limits::fromYaml(const std::string &path) {
+  const YAML::Node document = YAML::LoadFile(path);
+  const YAML::Node file = document["robot"] ? document["robot"] : document;
+  const std::string key = "published_maximum_joint_torque_nm";
+  if (!file[key])
+    throw std::runtime_error("the limits file has no entry '" + key + "'");
+  return fromYaml(path,
+                  static_cast<int>(file[key].as<std::vector<double>>().size()));
+}
+
+Limits Limits::fromYaml(const std::string &path, int dof) {
+  const YAML::Node document = YAML::LoadFile(path);
+  // The limits live under a "robot" node, as they do in the prototype's
+  // own configs/robot_config.yaml this file was copied from.
+  const YAML::Node file = document["robot"] ? document["robot"] : document;
+  Limits limits;
+  limits.velocity = readLimit(file, "real_velocity_limits_rad_s", dof);
+  limits.torque = readLimit(file, "published_maximum_joint_torque_nm", dof);
+  limits.dry_friction = readLimit(file, "dry_friction_coefficients", dof);
+  return Limits::checked(limits.velocity, limits.torque, limits.dry_friction);
+}
+
 RobotModel::RobotModel(const std::string &urdf_path, const Limits &limits,
                        double payload_mass_kg,
                        const std::string &inertia_override_path,
                        const Eigen::Vector3d &payload_offset)
+    : RobotModel(FromXml(), readFile(urdf_path), limits, payload_mass_kg,
+                 inertia_override_path, payload_offset, urdf_path,
+                 urdf_path.substr(0, urdf_path.find_last_of("/\\"))) {}
+
+std::vector<std::string> RobotModel::jointNames() const {
+  std::vector<std::string> names;
+  // Joint 0 is the universe joint, which no configuration value
+  // belongs to.
+  for (std::size_t joint = 1; joint < model_->names.size(); ++joint)
+    names.push_back(model_->names[joint]);
+  return names;
+}
+
+RobotModel RobotModel::fromXml(const std::string &urdf_xml,
+                               const Limits &limits, double payload_mass_kg,
+                               const std::string &inertia_override_path,
+                               const Eigen::Vector3d &payload_offset,
+                               const std::string &mesh_directory) {
+  return RobotModel(FromXml(), urdf_xml, limits, payload_mass_kg,
+                    inertia_override_path, payload_offset, std::string(),
+                    mesh_directory);
+}
+
+RobotModel::RobotModel(FromXml, const std::string &urdf,
+                       const Limits &limits, double payload_mass_kg,
+                       const std::string &inertia_override_path,
+                       const Eigen::Vector3d &payload_offset,
+                       const std::string &urdf_path,
+                       const std::string &mesh_directory)
     : model_(std::make_unique<pinocchio::Model>()),
       limits_(limits),
       payload_mass_(payload_mass_kg),
       urdf_path_(urdf_path),
-      mesh_directory_(urdf_path.substr(0, urdf_path.find_last_of("/\\"))) {
+      mesh_directory_(mesh_directory) {
   if (payload_mass_kg < 0.0)
     throw std::invalid_argument("a payload cannot have negative mass");
-  const std::string urdf = readFile(urdf_path);
   // With an override the payload is added as an inertia further down,
   // so the model is always built from the plain URDF in that case; the
   // spliced URDF is the prototype's own route and is kept for when the

@@ -1,0 +1,44 @@
+# What the certifier holds the arm to.
+#
+# The torque limits are KUKA's published per-axis figures for the
+# LBR iiwa 14 R820, not the URDF's: the model that ships with
+# pybullet_data states 300 Nm on every axis, which is a placeholder.
+# Loading refuses a limit of exactly 300 Nm for that reason, here as in
+# the library.
+#
+# Two ways to give the limits. Either name the library's own limits
+# file, which records where each number was published:
+#
+#   limits_yaml: "/path/to/config/kuka_iiwa_limits.yaml"
+#
+# or state them here, which is what a deployed system usually does
+# because everything else about the robot is already a ROS parameter.
+/**:
+  ros__parameters:
+    torque_limits_nm: [176.0, 176.0, 110.0, 110.0, 110.0, 40.0, 40.0]
+    velocity_limits_rad_s: [1.71, 1.71, 1.75, 2.27, 2.44, 3.14, 3.14]
+
+    # TOPP-RA needs some bound on acceleration for the problem to be
+    # well posed at a standstill. 60 rad/s^2 is what the prototype
+    # experiment used.
+    acceleration_limit_rad_s2: 60.0
+
+    # The mass at the end effector, treated as a rigid point mass on a
+    # fixed joint 50 mm along the flange's z axis. 7 kg is half the
+    # arm's rated payload and the load the prototype's experiment ran
+    # at; 0.0 is the unloaded arm.
+    payload_kg: 7.0
+    payload_offset_m: [0.0, 0.0, 0.05]
+
+    # The retimed trajectory is sampled at this period, which should be
+    # the controller's.
+    sample_period_s: 0.02
+
+    # No segment of the path longer than this before it is subdivided,
+    # in radians of joint motion. A coarse path and a fine one should
+    # get the same timing.
+    max_waypoint_spacing_rad: 0.01
+
+    # How much over a limit a trajectory may be and still pass, as a
+    # fraction. Zero means the limits mean what they say.
+    tolerance: 0.0

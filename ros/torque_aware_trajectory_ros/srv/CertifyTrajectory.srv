@@ -1,0 +1,52 @@
+# Is this trajectory within the arm's torque limits, and if not, what
+# timing would be?
+#
+# The positions in `trajectory` are the path. Whether its own timing is
+# judged depends on what it carries: see `certified_as_given` below.
+
+# The path, and its timing if it has any. Joints are matched by name, so
+# joint_names must name every movable joint of the arm; the order is
+# yours to choose.
+trajectory_msgs/JointTrajectory trajectory
+
+# The mass at the end effector, in kg. Negative means "whatever this
+# node was configured with".
+float64 payload_kg -1.0
+
+# Return a torque-feasible retiming of the same path in `retimed`.
+bool retime true
+---
+# Whether everything asked for passed: the trajectory as given if it had
+# timing, and the retiming if one was asked for.
+bool certified
+
+# What was actually judged, and why the answer is what it is. Always
+# worth reading: it says whether the input's own timing was judged, and
+# where its velocities and accelerations came from if so.
+string message
+
+# The trajectory as it arrived, judged on its own timing. False when it
+# carried no timing -- a path is not a trajectory and has no torque.
+bool had_timing
+bool certified_as_given
+float64 max_utilization_as_given
+# The largest speed asked of any axis, as a fraction of its limit.
+# Reported separately because it is a different kind of answer: torque
+# depends on the whole configuration and the payload, speed does not.
+float64 max_velocity_fraction_as_given
+
+# The retiming, when one was asked for and the solver found one.
+bool retimed_available
+bool certified_retimed
+float64 max_utilization_retimed
+float64 duration_sec
+float64 solver_duration_sec
+trajectory_msgs/JointTrajectory retimed
+
+# Per axis, over whichever trajectory was judged last (the retiming if
+# there is one, else the input). Named, because no joint order is
+# implied.
+string[] joint_names
+float64[] peak_torque_nm
+float64[] torque_limit_nm
+float64[] peak_utilization

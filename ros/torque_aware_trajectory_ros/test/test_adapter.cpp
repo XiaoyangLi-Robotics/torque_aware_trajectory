@@ -1,0 +1,222 @@
+// The adapter, loaded the way MoveIt loads it and asked to do its job.
+//
+// Compiling a pluginlib class proves nothing: the class has to be
+// findable by name through the base class MoveIt looks it up by, it has
+// to survive initialize() with only a node and a parameter namespace to
+// work from, and adapt() has to leave behind a trajectory a controller
+// could follow. This test does all three without a move_group, a
+// planner or a planning scene, because none of those are what could be
+// wrong here.
+#include <gtest/gtest.h>
+
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <moveit/planning_interface/planning_response_adapter.hpp>
+#include <moveit/robot_model/robot_model.hpp>
+#include <moveit/robot_state/robot_state.hpp>
+#include <moveit/robot_trajectory/robot_trajectory.hpp>
+#include <pluginlib/class_loader.hpp>
+#include <rclcpp/rclcpp.hpp>
+#include <srdfdom/model.h>
+#include <urdf_parser/urdf_parser.h>
+
+namespace {
+
+constexpr const char *kPluginName =
+    "torque_aware_trajectory_ros/TorqueAwareTimeParameterization";
+
+std::string read(const std::string &path) {
+  std::ifstream file(path);
+  if (!file) throw std::runtime_error("cannot open " + path);
+  std::stringstream buffer;
+  buffer << file.rdbuf();
+  return buffer.str();
+}
+
+std::string urdfText() {
+  return read(std::string(TAT_MODEL_DIR) + "/models/kuka_iiwa/model.urdf");
+}
+
+moveit::core::RobotModelPtr robotModel() {
+  const urdf::ModelInterfaceSharedPtr urdf =
+      urdf::parseURDF(urdfText());
+  if (!urdf) throw std::runtime_error("the URDF did not parse");
+  auto srdf = std::make_shared<srdf::Model>();
+  if (!srdf->initString(*urdf, read(std::string(TAT_PACKAGE_DIR) +
+                                    "/config/kuka_iiwa.srdf")))
+    throw std::runtime_error("the SRDF did not parse");
+  return std::make_shared<moveit::core::RobotModel>(urdf, srdf);
+}
+
+/// A three-waypoint path with no timing at all, which is what a planner
+/// hands back.
+std::shared_ptr<robot_trajectory::RobotTrajectory> plannedPath(
+    const moveit::core::RobotModelPtr &model) {
+  auto trajectory =
+      std::make_shared<robot_trajectory::RobotTrajectory>(model, "manipulator");
+  const std::vector<std::vector<double>> waypoints = {
+      {0.0, 0.3, 0.0, -1.2, 0.0, 1.0, 0.0},
+      {0.4, 0.6, 0.0, -1.0, 0.0, 0.8, 0.0},
+      {0.8, 0.9, 0.0, -0.8, 0.0, 0.6, 0.0}};
+  for (const auto &waypoint : waypoints) {
+    moveit::core::RobotState state(model);
+    state.setToDefaultValues();
+    state.setJointGroupPositions("manipulator", waypoint);
+    state.update();
+    trajectory->addSuffixWayPoint(state, 0.0);
+  }
+  return trajectory;
+}
+
+rclcpp::Node::SharedPtr configuredNode(double payload_kg,
+                                       bool placeholder_limits = false) {
+  const std::vector<double> torque =
+      placeholder_limits
+          ? std::vector<double>{300.0, 300.0, 300.0, 300.0, 300.0, 300.0, 300.0}
+          : std::vector<double>{176.0, 176.0, 110.0, 110.0, 110.0, 40.0, 40.0};
+  rclcpp::NodeOptions options;
+  options.parameter_overrides({
+      rclcpp::Parameter("robot_description", urdfText()),
+      rclcpp::Parameter("torque_limits_nm", torque),
+      rclcpp::Parameter("velocity_limits_rad_s",
+                        std::vector<double>{1.71, 1.71, 1.75, 2.27, 2.44, 3.14,
+                                            3.14}),
+      rclcpp::Parameter("acceleration_limit_rad_s2", 60.0),
+      rclcpp::Parameter("payload_kg", payload_kg),
+  });
+  static int counter = 0;
+  return std::make_shared<rclcpp::Node>(
+      "adapter_test_" + std::to_string(counter++), options);
+}
+
+class Loader {
+ public:
+  Loader()
+      : loader_("moveit_core",
+                "planning_interface::PlanningResponseAdapter") {}
+
+  planning_interface::PlanningResponseAdapterPtr load() {
+    return loader_.createSharedInstance(kPluginName);
+  }
+
+ private:
+  pluginlib::ClassLoader<planning_interface::PlanningResponseAdapter> loader_;
+};
+
+}  // namespace
+
+TEST(Adapter, IsFindableByTheNameMoveItWouldLookItUpBy) {
+  Loader loader;
+  planning_interface::PlanningResponseAdapterPtr adapter;
+  ASSERT_NO_THROW(adapter = loader.load());
+  ASSERT_TRUE(adapter);
+  EXPECT_EQ(adapter->getDescription(), "TorqueAwareTimeParameterization");
+}
+
+TEST(Adapter, TimesAPlannedPathAndMarksTheResponseSucceeded) {
+  Loader loader;
+  auto adapter = loader.load();
+  adapter->initialize(configuredNode(0.0), "");
+
+  const auto model = robotModel();
+  planning_interface::MotionPlanRequest request;
+  request.group_name = "manipulator";
+  planning_interface::MotionPlanResponse response;
+  response.trajectory = plannedPath(model);
+  response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+
+  adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+
+  EXPECT_EQ(response.error_code.val, moveit_msgs::msg::MoveItErrorCodes::SUCCESS)
+      << "the adapter rejected a path it should have been able to time";
+  const auto &timed = *response.trajectory;
+  // A planner's three waypoints become a sampled trajectory.
+  EXPECT_GT(timed.getWayPointCount(), 3u);
+  EXPECT_GT(timed.getDuration(), 0.0);
+  for (std::size_t point = 0; point + 1 < timed.getWayPointCount(); ++point)
+    EXPECT_GT(timed.getWayPointDurationFromStart(point + 1),
+              timed.getWayPointDurationFromStart(point));
+  // And it carries derivatives, which a planner's output does not: a
+  // controller needs them and the stock adapters are there to supply
+  // them.
+  const moveit::core::RobotState &middle =
+      timed.getWayPoint(timed.getWayPointCount() / 2);
+  std::vector<double> velocities;
+  middle.copyJointGroupVelocities("manipulator", velocities);
+  ASSERT_EQ(velocities.size(), 7u);
+  double largest = 0.0;
+  for (const double value : velocities) largest = std::max(largest, std::abs(value));
+  EXPECT_GT(largest, 0.0);
+}
+
+TEST(Adapter, TakesLongerOverTheSamePathWhenTheArmIsLoaded) {
+  const auto model = robotModel();
+  const auto duration_with = [&](double payload_kg) {
+    Loader loader;
+    auto adapter = loader.load();
+    adapter->initialize(configuredNode(payload_kg), "");
+    planning_interface::MotionPlanRequest request;
+    request.group_name = "manipulator";
+    planning_interface::MotionPlanResponse response;
+    response.trajectory = plannedPath(model);
+    response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+    adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+    EXPECT_EQ(response.error_code.val,
+              moveit_msgs::msg::MoveItErrorCodes::SUCCESS);
+    return response.trajectory->getDuration();
+  };
+  // This is the whole point of the adapter. MoveIt's stock time
+  // parameterization returns the same timing either way, because
+  // velocity and acceleration limits do not know what the arm is
+  // holding.
+  EXPECT_GT(duration_with(7.0), duration_with(0.0));
+}
+
+TEST(Adapter, RefusesToTimeAnythingWhenItsLimitsAreThePlaceholder) {
+  Loader loader;
+  auto adapter = loader.load();
+  adapter->initialize(configuredNode(0.0, /*placeholder_limits=*/true), "");
+
+  const auto model = robotModel();
+  planning_interface::MotionPlanRequest request;
+  request.group_name = "manipulator";
+  planning_interface::MotionPlanResponse response;
+  response.trajectory = plannedPath(model);
+  response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+  adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+
+  // Misconfigured is not the same as permissive. An adapter that cannot
+  // tell whether a trajectory is within the limits must not let it
+  // through as if it had checked.
+  EXPECT_EQ(response.error_code.val,
+            moveit_msgs::msg::MoveItErrorCodes::FAILURE);
+}
+
+TEST(Adapter, LeavesAFailedPlanAlone) {
+  Loader loader;
+  auto adapter = loader.load();
+  adapter->initialize(configuredNode(0.0), "");
+  planning_interface::MotionPlanRequest request;
+  request.group_name = "manipulator";
+  planning_interface::MotionPlanResponse response;
+  response.error_code = moveit::core::MoveItErrorCode(
+      moveit_msgs::msg::MoveItErrorCodes::PLANNING_FAILED);
+  // No trajectory at all, which is what a failed plan looks like.
+  EXPECT_NO_THROW(adapter->adapt(planning_scene::PlanningSceneConstPtr(),
+                                 request, response));
+  EXPECT_EQ(response.error_code.val,
+            moveit_msgs::msg::MoveItErrorCodes::PLANNING_FAILED)
+      << "a planning failure must not be reported as a timing failure";
+}
+
+int main(int argc, char **argv) {
+  rclcpp::init(argc, argv);
+  ::testing::InitGoogleTest(&argc, argv);
+  const int result = RUN_ALL_TESTS();
+  rclcpp::shutdown();
+  return result;
+}

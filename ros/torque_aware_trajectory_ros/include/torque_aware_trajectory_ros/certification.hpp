@@ -1,0 +1,130 @@
+#ifndef TORQUE_AWARE_TRAJECTORY_ROS_CERTIFICATION_HPP
+#define TORQUE_AWARE_TRAJECTORY_ROS_CERTIFICATION_HPP
+
+#include <Eigen/Core>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <rclcpp/node.hpp>
+#include <tat/robot_model.hpp>
+#include <tat/trajectory_certifier.hpp>
+
+namespace torque_aware_trajectory_ros {
+
+/// Everything both entry points need: the service node and the planning
+/// adapter ask the same questions of the same library, and differ only
+/// in where the trajectory comes from.
+///
+/// Nothing in here is ROS-specific except reading the parameters. The
+/// library it wraps does not depend on ROS and this class does not
+/// change that: it holds models, maps joint names, and calls in.
+class Certification {
+ public:
+  /// Read from ROS parameters, which is to say from a YAML file the
+  /// launch passes in. See config/torque_certification.yaml.
+  struct Parameters {
+    /// The URDF itself, not a path to one: in a running system the
+    /// description is a parameter, often assembled by xacro at launch,
+    /// and there may be no file to open.
+    std::string robot_description;
+    /// Optional. Reads the limits from the library's own YAML format
+    /// instead of from torque_limits_nm and velocity_limits_rad_s.
+    std::string limits_yaml;
+    /// Optional. Per-link rigid-body parameters to use in place of the
+    /// URDF's; see config/kuka_iiwa_pybullet_inertia.yaml.
+    std::string inertia_yaml;
+    Eigen::VectorXd torque_limits_nm;
+    Eigen::VectorXd velocity_limits_rad_s;
+    /// A single acceleration limit for every axis. Not optional in the
+    /// sense that TOPP-RA needs some bound on acceleration to be
+    /// well-posed near a stop, but zero means "do not constrain it".
+    double acceleration_limit_rad_s2 = 0.0;
+    double payload_kg = 0.0;
+    Eigen::Vector3d payload_offset_m = {0.0, 0.0, 0.05};
+    double sample_period_s = 0.02;
+    double max_waypoint_spacing_rad = 0.01;
+    /// How much slack a trajectory handed to us may use before it is
+    /// called infeasible, as a fraction of each limit. Zero holds it to
+    /// the limit exactly.
+    double tolerance = 0.0;
+
+    /// Declares every parameter above on the node and reads it back.
+    /// Throws if the limits are missing or are the URDF's placeholder.
+    static Parameters declare(const rclcpp::Node::SharedPtr &node,
+                              const std::string &prefix);
+  };
+
+  explicit Certification(Parameters parameters);
+
+  const Parameters &parameters() const { return parameters_; }
+
+  /// The joints, in the order the model wants a configuration in.
+  const std::vector<std::string> &jointNames() const { return joint_names_; }
+
+  /// The model carrying this payload. Built once per payload and kept:
+  /// a payload changes the inertia of the last link, so it changes the
+  /// model, and building one costs more than a solve.
+  const tat::RobotModel &modelFor(double payload_kg) const;
+
+  /// Reorder columns of `values`, whose columns are named by
+  /// `names`, into the model's own joint order. Throws if a joint the
+  /// model needs is not named. This is not a formality: MoveIt's group
+  /// order, a message's order and the URDF's order are three different
+  /// things, and silently mixing them would produce torques for a robot
+  /// that does not exist.
+  Eigen::MatrixXd reorder(const std::vector<std::string> &names,
+                          const Eigen::MatrixXd &values) const;
+
+  /// Retime a path under the torque limits and certify the result.
+  tat::Certificate fromPath(const Eigen::MatrixXd &waypoints,
+                            double payload_kg) const;
+
+  /// Judge a trajectory on the timing it came with. Needs velocities
+  /// and accelerations: torque is a function of all three.
+  tat::TorqueCertificate asGiven(const Eigen::VectorXd &times,
+                                 const Eigen::MatrixXd &positions,
+                                 const Eigen::MatrixXd &velocities,
+                                 const Eigen::MatrixXd &accelerations,
+                                 double payload_kg) const;
+
+  /// The largest speed in `velocities` as a fraction of that axis's
+  /// limit. Torque is what this library is about, but a caller asking
+  /// "can the arm drive this" is owed the other answer too: a
+  /// trajectory can be well inside every torque limit and still ask an
+  /// axis to turn faster than it can.
+  double maxVelocityFraction(const Eigen::MatrixXd &velocities) const;
+
+  /// Velocity and acceleration for a trajectory that carries neither,
+  /// by interpolating its instants and differentiating. An
+  /// approximation of what a controller would do with it, and labelled
+  /// as one wherever it is used -- including in `method`, because which
+  /// interpolant was available changes the answer and the sender is
+  /// entitled to know which one they got.
+  struct Derivatives {
+    Eigen::MatrixXd velocities, accelerations;
+    std::string method;
+  };
+  static Derivatives differentiate(const Eigen::VectorXd &times,
+                                   const Eigen::MatrixXd &positions);
+
+  double payloadOrDefault(double requested) const {
+    return requested < 0.0 ? parameters_.payload_kg : requested;
+  }
+
+ private:
+  Parameters parameters_;
+  tat::Limits limits_;
+  std::vector<std::string> joint_names_;
+  /// Keyed by payload in grams, so that a float comparison does not
+  /// decide whether a model is reused.
+  mutable std::map<long, std::unique_ptr<tat::RobotModel>> models_;
+  mutable std::mutex mutex_;
+};
+
+}  // namespace torque_aware_trajectory_ros
+
+#endif  // TORQUE_AWARE_TRAJECTORY_ROS_CERTIFICATION_HPP
