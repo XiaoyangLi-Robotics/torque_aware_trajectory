@@ -50,12 +50,20 @@ class TorqueAwareTimeParameterization
       // else about the arm is fixed and stays a launch parameter.
       payload_subscription_ =
           certification_->followPayloadParameter(node, parameter_namespace);
+      const auto &settings = certification_->parameters();
+      const std::string recheck =
+          settings.torque_recheck
+              ? "on, at most " +
+                    std::to_string(settings.torque_recheck_max_iterations) +
+                    " passes"
+              : std::string("off");
       RCLCPP_INFO(*logger_,
                   "torque-aware time parameterization ready: %zu axes, "
                   "payload %.3f kg (set %s.payload_kg to change it "
-                  "without a restart)",
+                  "without a restart), torque recheck %s",
                   certification_->jointNames().size(),
-                  certification_->payload(), parameter_namespace.c_str());
+                  certification_->payload(), parameter_namespace.c_str(),
+                  recheck.c_str());
     } catch (const std::exception &error) {
       unusable_ = error.what();
       RCLCPP_ERROR(*logger_, "torque-aware time parameterization is not "
@@ -123,12 +131,22 @@ class TorqueAwareTimeParameterization
         path(static_cast<int>(row), static_cast<int>(axis)) = values[axis];
     }
 
+    // What the caller asked for. MoveGroupInterface sets these from
+    // setMaxVelocityScalingFactor and friends, and a request that says
+    // half speed and gets full speed is not a subtle failure.
+    std::string complaint;
+    const Certification::Scaling scaling = Certification::Scaling::clamped(
+        request.max_velocity_scaling_factor,
+        request.max_acceleration_scaling_factor, &complaint);
+    if (!complaint.empty())
+      RCLCPP_WARN(*logger_, "%s", complaint.c_str());
+
     // Read once, so that a payload change landing mid-retime cannot
     // produce a trajectory timed for one load and reported as another.
     const double payload = certification_->payload();
     const tat::Certificate certificate =
         certification_->fromPath(certification_->reorder(group_joints, path),
-                                 payload);
+                                 payload, scaling);
     if (!certificate.parameterized)
       throw std::runtime_error("no feasible timing for this path: " +
                                certificate.reason);
@@ -142,12 +160,24 @@ class TorqueAwareTimeParameterization
     const tat::TorqueCertificate &torque = certificate.torque.front();
     if (!torque.certified) {
       fail(response,
-           "the path cannot be driven inside the torque limits at any "
-           "speed: axis " +
-               std::to_string(torque.violations.front().axis + 1) +
-               " would need " +
-               std::to_string(torque.violations.front().torque) + " Nm of " +
-               std::to_string(torque.violations.front().limit) + " Nm");
+           certificate.torque_limited_by_gravity
+               ? "the path cannot be driven inside the torque limits at any "
+                 "speed: " +
+                     certificate.reason
+               : std::string(certification_->parameters().torque_recheck
+                                 ? "this path is still over an actuator "
+                                   "limit after " +
+                                       std::to_string(
+                                           certificate.torque_recheck_passes) +
+                                       " slow-down(s)"
+                                 : "this path is over an actuator limit and "
+                                   "the torque recheck is off") +
+                     ": axis " +
+                     std::to_string(torque.violations.front().axis + 1) +
+                     " would need " +
+                     std::to_string(torque.violations.front().torque) +
+                     " Nm of " +
+                     std::to_string(torque.violations.front().limit) + " Nm");
       return;
     }
     RCLCPP_INFO(*logger_,
@@ -158,6 +188,18 @@ class TorqueAwareTimeParameterization
                 100.0 * torque.max_utilization,
                 1 + argmax(torque.peak_utilization),
                 certificate.duration_before_rescaling);
+    if (certificate.torque_recheck_passes > 0)
+      RCLCPP_INFO(*logger_,
+                  "  the torque recheck lengthened it from %.3f s in %d "
+                  "pass(es): the rescaling for velocity and acceleration "
+                  "had left a sample over its torque limit",
+                  certificate.duration_before_torque_recheck,
+                  certificate.torque_recheck_passes);
+    if (scaling.velocity < 1.0 || scaling.acceleration < 1.0)
+      RCLCPP_INFO(*logger_,
+                  "  at %.0f%% of the velocity limits and %.0f%% of the "
+                  "acceleration limits, as the request asked",
+                  100.0 * scaling.velocity, 100.0 * scaling.acceleration);
   }
 
   /// Replace the trajectory's waypoints with the timed samples.

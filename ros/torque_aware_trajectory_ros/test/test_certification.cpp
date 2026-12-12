@@ -335,6 +335,125 @@ TEST(Payload, ARequestsOwnPayloadOverridesTheCurrentDefault) {
   EXPECT_DOUBLE_EQ(certification.payloadOrDefault(-1.0), 5.0);
 }
 
+namespace {
+
+/// A path with enough swing in it that the velocity limits bind, so
+/// that halving them has somewhere to show.
+Eigen::MatrixXd swingingPath() {
+  Eigen::MatrixXd waypoints(3, 7);
+  waypoints << 0.0, 0.4, 0.0, -1.0, 0.0, 1.0, 0.0,
+               0.6, 0.1, 0.4, -1.6, -0.3, 1.3, 0.4,
+               1.2, 0.5, 0.0, -0.9, 0.2, 0.7, 0.0;
+  return waypoints;
+}
+
+}  // namespace
+
+TEST(Scaling, HalfSpeedTakesLongerAndStaysUnderHalfTheVelocityLimit) {
+  const Certification certification = certificationWith(realLimits());
+  const Eigen::MatrixXd waypoints = swingingPath();
+
+  const auto full = certification.fromPath(waypoints, 0.0);
+  ASSERT_TRUE(full.parameterized) << full.reason;
+  const auto half = certification.fromPath(
+      waypoints, 0.0, Certification::Scaling{0.5, 1.0});
+  ASSERT_TRUE(half.parameterized) << half.reason;
+
+  EXPECT_GT(half.trajectory.duration, full.trajectory.duration);
+  // The point of the factor: not merely slower, but slower by the
+  // amount asked for. A tiny allowance because the rescaling that
+  // follows the solver carries a 0.1% margin of its own.
+  EXPECT_LE(certification.maxVelocityFraction(half.trajectory.velocities),
+            0.5 + 1e-6);
+  // And the unscaled one really was using more than that, or the
+  // assertion above would pass for the wrong reason.
+  EXPECT_GT(certification.maxVelocityFraction(full.trajectory.velocities),
+            0.5);
+}
+
+TEST(Scaling, HalfTheAccelerationAlsoTakesLonger) {
+  const Certification certification = certificationWith(realLimits());
+  const Eigen::MatrixXd waypoints = swingingPath();
+
+  const auto full = certification.fromPath(waypoints, 0.0);
+  const auto half = certification.fromPath(
+      waypoints, 0.0, Certification::Scaling{1.0, 0.5});
+  ASSERT_TRUE(half.parameterized) << half.reason;
+  EXPECT_GT(half.trajectory.duration, full.trajectory.duration);
+  EXPECT_LE(half.trajectory.maxAcceleration(), 0.5 * 60.0 * (1.0 + 1e-6));
+}
+
+TEST(Scaling, DoesNotRelaxTheTorqueLimits) {
+  // Scaling is a caller saying "go gently"; it is not a caller being
+  // handed more actuator than the hardware has. Timing the same path
+  // at half speed must leave the torque verdict at least as strict.
+  auto parameters = realLimits();
+  parameters.emplace_back("payload_kg", 7.0);
+  const Certification certification = certificationWith(parameters);
+  const Eigen::MatrixXd waypoints = swingingPath();
+
+  const auto full = certification.fromPath(waypoints, 7.0);
+  const auto half = certification.fromPath(
+      waypoints, 7.0, Certification::Scaling{0.5, 0.5});
+  ASSERT_TRUE(half.parameterized) << half.reason;
+  // Slower cannot need more of the motors than faster did.
+  EXPECT_LE(half.torque.front().max_utilization,
+            full.torque.front().max_utilization + 1e-9);
+}
+
+TEST(Scaling, ClampsWhatTheRequestGotWrongAndSaysSo) {
+  std::string complaint;
+  const auto scaling = Certification::Scaling::clamped(0.0, 2.5, &complaint);
+  EXPECT_DOUBLE_EQ(scaling.velocity, 1.0);
+  EXPECT_DOUBLE_EQ(scaling.acceleration, 1.0);
+  EXPECT_NE(complaint.find("velocity"), std::string::npos);
+  EXPECT_NE(complaint.find("acceleration"), std::string::npos);
+
+  std::string quiet;
+  const auto fine = Certification::Scaling::clamped(0.5, 1.0, &quiet);
+  EXPECT_DOUBLE_EQ(fine.velocity, 0.5);
+  EXPECT_TRUE(quiet.empty());
+}
+
+TEST(TorqueRecheck, IsOnByDefaultHereEvenThoughTheLibraryLeavesItOff) {
+  const Certification certification = certificationWith(realLimits());
+  EXPECT_TRUE(certification.parameters().torque_recheck);
+  EXPECT_EQ(certification.parameters().torque_recheck_max_iterations, 8);
+}
+
+TEST(TorqueRecheck, CanBeTurnedOffAndRefusesAnImpossibleIterationCount) {
+  auto off = realLimits();
+  off.emplace_back("torque_recheck", false);
+  EXPECT_FALSE(certificationWith(off).parameters().torque_recheck);
+
+  auto bad = realLimits();
+  bad.emplace_back("torque_recheck_max_iterations", 0);
+  EXPECT_THROW(certificationWith(bad), std::runtime_error);
+}
+
+TEST(TorqueRecheck, LeavesNoSampleOverTheLimitAndOnlyEverLengthens) {
+  auto parameters = realLimits();
+  parameters.emplace_back("payload_kg", 7.0);
+  auto without = parameters;
+  without.emplace_back("torque_recheck", false);
+
+  const Certification plain = certificationWith(without);
+  const Certification rechecking = certificationWith(parameters);
+  const Eigen::MatrixXd waypoints = swingingPath();
+
+  const auto before = plain.fromPath(waypoints, 7.0);
+  const auto after = rechecking.fromPath(waypoints, 7.0);
+  ASSERT_TRUE(before.parameterized) << before.reason;
+  ASSERT_TRUE(after.parameterized) << after.reason;
+
+  EXPECT_EQ(before.torque_recheck_passes, 0);
+  EXPECT_GE(after.trajectory.duration, before.trajectory.duration);
+  EXPECT_LE(after.torque.front().max_utilization, 1.0);
+  if (before.torque.front().max_utilization > 1.0)
+    EXPECT_GT(after.torque_recheck_passes, 0)
+        << "the recheck had work to do and did not do it";
+}
+
 int main(int argc, char **argv) {
   rclcpp::init(argc, argv);
   ::testing::InitGoogleTest(&argc, argv);

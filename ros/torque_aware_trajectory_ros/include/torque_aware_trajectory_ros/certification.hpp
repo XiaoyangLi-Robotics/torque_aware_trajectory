@@ -15,6 +15,27 @@
 
 namespace torque_aware_trajectory_ros {
 
+/// How much of the velocity and acceleration limits a request is
+/// willing to use. MoveIt carries these on every motion plan request
+/// and every caller of MoveGroupInterface can set them; ignoring them
+/// would mean an arm told to move at half speed moving at full speed,
+/// which is not a subtle failure.
+///
+/// They scale the kinematic limits only. The torque limits are the
+/// hardware's and are not a caller's to relax -- and because they are
+/// not scaled, a slower request is strictly easier to certify.
+struct Scaling {
+  double velocity = 1.0;
+  double acceleration = 1.0;
+
+  /// MoveIt's own convention: anything outside (0, 1] is a mistake in
+  /// the request, and the stock adapters warn and use 1.0 rather than
+  /// refuse the plan. `complaint` is set when that happens, so the
+  /// caller can log it.
+  static Scaling clamped(double velocity, double acceleration,
+                         std::string *complaint = nullptr);
+};
+
 /// Everything both entry points need: the service node and the planning
 /// adapter ask the same questions of the same library, and differ only
 /// in where the trajectory comes from.
@@ -51,6 +72,22 @@ class Certification {
     /// called infeasible, as a fraction of each limit. Zero holds it to
     /// the limit exactly.
     double tolerance = 0.0;
+
+    /// After the velocity and acceleration rescaling, check torque
+    /// again on the samples that will actually be returned, and slow
+    /// the trajectory down further if an axis is over.
+    ///
+    /// On here, off in the library. The library's default keeps it
+    /// aligned with the Python prototype, which the golden tests
+    /// compare durations against; this side has no such obligation and
+    /// a real planning pipeline would rather have a trajectory 1%
+    /// longer than one it has to refuse.
+    ///
+    /// It cannot rescue everything, and must not look as if it can: a
+    /// path where gravity alone takes an axis past its limit is still
+    /// refused, however many iterations are allowed.
+    bool torque_recheck = true;
+    int torque_recheck_max_iterations = 8;
 
     /// Declares every parameter above on the node and reads it back.
     /// Throws if the limits are missing or are the URDF's placeholder.
@@ -101,9 +138,14 @@ class Certification {
   Eigen::MatrixXd reorder(const std::vector<std::string> &names,
                           const Eigen::MatrixXd &values) const;
 
+  /// See Scaling, below the class: a nested type's defaults are not
+  /// available to a default argument of its own enclosing class.
+  using Scaling = ::torque_aware_trajectory_ros::Scaling;
+
   /// Retime a path under the torque limits and certify the result.
   tat::Certificate fromPath(const Eigen::MatrixXd &waypoints,
-                            double payload_kg) const;
+                            double payload_kg,
+                            const Scaling &scaling = Scaling()) const;
 
   /// Judge a trajectory on the timing it came with. Needs velocities
   /// and accelerations: torque is a function of all three.

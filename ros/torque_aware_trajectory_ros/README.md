@@ -132,23 +132,33 @@ not ours to relabel.
 
 ## What is tested, and what that leaves
 
-`colcon test` runs 21 cases over two suites.
+`colcon test` runs 33 cases over two suites.
 
 `test_certification` covers what the wrapper does on its own: reading
 parameters, refusing the URDF's 300 Nm placeholder, refusing to start
 with no limits or no robot, reordering joints by name, refusing a joint
 the arm does not have or a configuration missing one, the sampling
 convention, the derivative fallbacks, and that 7 kg costs torque at a
-standstill and time over a path.
+standstill and time over a path. Also the two things added after the
+demo first ran: the request's scaling factors (half the velocity limit
+takes longer and never exceeds half of any axis's limit; half the
+acceleration likewise; neither ever relaxes a torque limit; a factor
+outside (0, 1] is taken as 1.0 with a warning), and the torque recheck
+(on by default here, off-switchable, never shortening anything).
 
 `test_adapter` loads the plugin through pluginlib under the name and
 base class MoveIt looks it up by, then puts an untimed three-waypoint
 path through it: the result comes back sampled, monotone in time,
 carrying velocities, marked succeeded -- and slower with 7 kg on the
-flange than without, which is the entire point of the adapter.
+flange than without, which is the entire point of the adapter. Two
+more cases send it a request at half speed and one with nonsense
+factors, and check what comes back.
 
 What that does not cover: a full `move_group` run with a planner, a
 planning scene and RViz. That is `torque_aware_demo`, beside this
-package, which also fixes the thing that blocked it -- the arm's URDF
-names its meshes with plain relative paths, which PyBullet resolves and
-MoveIt does not.
+package.
+
+What the adapter does not check at all: collision. That is MoveIt's
+`ValidateSolution`, which should come after this adapter in the
+pipeline and checks every waypoint of the timed trajectory against the
+live planning scene.

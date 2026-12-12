@@ -79,6 +79,10 @@ Certification::Parameters Certification::Parameters::declare(
   parameters.max_waypoint_spacing_rad =
       parameterOr<double>(node, scope + "max_waypoint_spacing_rad", 0.01);
   parameters.tolerance = parameterOr<double>(node, scope + "tolerance", 0.0);
+  parameters.torque_recheck =
+      parameterOr<bool>(node, scope + "torque_recheck", true);
+  parameters.torque_recheck_max_iterations = static_cast<int>(
+      parameterOr<long>(node, scope + "torque_recheck_max_iterations", 8L));
 
   if (parameters.limits_yaml.empty() &&
       (parameters.torque_limits_nm.size() == 0 ||
@@ -96,6 +100,11 @@ Certification::Parameters Certification::Parameters::declare(
     throw std::runtime_error(
         "a negative tolerance is not a stricter limit, it is a mistake; "
         "lower the limits instead");
+  if (parameters.torque_recheck &&
+      parameters.torque_recheck_max_iterations < 1)
+    throw std::runtime_error(
+        "torque_recheck_max_iterations must be at least 1 when the recheck "
+        "is on; set torque_recheck to false to turn it off instead");
   return parameters;
 }
 
@@ -195,18 +204,44 @@ Eigen::MatrixXd Certification::reorder(const std::vector<std::string> &names,
   return reordered;
 }
 
+Scaling Scaling::clamped(
+    double velocity, double acceleration, std::string *complaint) {
+  const auto fix = [complaint](double value, const char *what) {
+    if (value > 0.0 && value <= 1.0) return value;
+    if (complaint != nullptr) {
+      if (!complaint->empty()) *complaint += "; ";
+      *complaint += std::string(what) + " scaling factor " +
+                    std::to_string(value) + " is outside (0, 1], using 1.0";
+    }
+    return 1.0;
+  };
+  Scaling scaling;
+  scaling.velocity = fix(velocity, "velocity");
+  scaling.acceleration = fix(acceleration, "acceleration");
+  return scaling;
+}
+
 tat::Certificate Certification::fromPath(const Eigen::MatrixXd &waypoints,
-                                         double payload_kg) const {
+                                         double payload_kg,
+                                         const Scaling &scaling) const {
+  if (!(scaling.velocity > 0.0) || !(scaling.acceleration > 0.0))
+    throw std::invalid_argument(
+        "scaling factors must be positive; use Scaling::clamped to turn a "
+        "request's own values into usable ones");
   tat::TrajectoryCertifier::Request request;
   request.waypoints = waypoints;
   request.max_waypoint_spacing = parameters_.max_waypoint_spacing_rad;
-  request.parameterization.velocity_limits = limits_.velocity;
+  request.parameterization.velocity_limits =
+      limits_.velocity * scaling.velocity;
   if (parameters_.acceleration_limit_rad_s2 > 0.0)
-    request.parameterization.acceleration_limits =
-        Eigen::VectorXd::Constant(waypoints.cols(),
-                                  parameters_.acceleration_limit_rad_s2);
+    request.parameterization.acceleration_limits = Eigen::VectorXd::Constant(
+        waypoints.cols(),
+        parameters_.acceleration_limit_rad_s2 * scaling.acceleration);
   request.parameterization.torque_model = &modelFor(payload_kg);
   request.parameterization.sample_period = parameters_.sample_period_s;
+  request.torque_recheck.enabled = parameters_.torque_recheck;
+  request.torque_recheck.max_iterations =
+      parameters_.torque_recheck_max_iterations;
   return tat::TrajectoryCertifier::certify(request);
 }
 

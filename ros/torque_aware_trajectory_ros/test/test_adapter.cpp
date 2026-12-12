@@ -9,8 +9,11 @@
 // wrong here.
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <memory>
+#include <utility>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -211,6 +214,68 @@ TEST(Adapter, LeavesAFailedPlanAlone) {
   EXPECT_EQ(response.error_code.val,
             moveit_msgs::msg::MoveItErrorCodes::PLANNING_FAILED)
       << "a planning failure must not be reported as a timing failure";
+}
+
+/// The request carries the caller's speed limit and the adapter has to
+/// honour it. A MoveGroupInterface user who says half speed and gets
+/// full speed has no way to tell from the response.
+TEST(Adapter, HonoursTheRequestsVelocityScalingFactor) {
+  Loader loader;
+  const auto model = robotModel();
+
+  const auto timeAt = [&](double velocity_factor) {
+    auto adapter = loader.load();
+    adapter->initialize(configuredNode(0.0), "");
+    planning_interface::MotionPlanRequest request;
+    request.group_name = "manipulator";
+    request.max_velocity_scaling_factor = velocity_factor;
+    request.max_acceleration_scaling_factor = 1.0;
+    planning_interface::MotionPlanResponse response;
+    response.trajectory = plannedPath(model);
+    response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+    adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+    EXPECT_EQ(response.error_code.val,
+              moveit_msgs::msg::MoveItErrorCodes::SUCCESS);
+    double fastest = 0.0;
+    for (std::size_t point = 0; point < response.trajectory->getWayPointCount();
+         ++point) {
+      std::vector<double> velocities;
+      response.trajectory->getWayPoint(point).copyJointGroupVelocities(
+          "manipulator", velocities);
+      for (double value : velocities)
+        fastest = std::max(fastest, std::abs(value));
+    }
+    return std::pair<double, double>{response.trajectory->getDuration(),
+                                     fastest};
+  };
+
+  const auto full = timeAt(1.0);
+  const auto half = timeAt(0.5);
+  EXPECT_GT(half.first, full.first) << "half speed was not slower";
+  // Not merely slower: no faster than half of what full speed used.
+  EXPECT_LE(half.second, 0.5 * full.second + 1e-6);
+}
+
+/// A factor outside (0, 1] is a mistake in the request, and MoveIt's
+/// own adapters warn and carry on at 1.0 rather than refuse the plan.
+TEST(Adapter, TreatsAnOutOfRangeScalingFactorAsFullSpeed) {
+  Loader loader;
+  auto adapter = loader.load();
+  adapter->initialize(configuredNode(0.0), "");
+
+  const auto model = robotModel();
+  planning_interface::MotionPlanRequest request;
+  request.group_name = "manipulator";
+  request.max_velocity_scaling_factor = 0.0;
+  request.max_acceleration_scaling_factor = 7.0;
+  planning_interface::MotionPlanResponse response;
+  response.trajectory = plannedPath(model);
+  response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+
+  adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+  EXPECT_EQ(response.error_code.val,
+            moveit_msgs::msg::MoveItErrorCodes::SUCCESS);
+  EXPECT_GT(response.trajectory->getDuration(), 0.0);
 }
 
 int main(int argc, char **argv) {
