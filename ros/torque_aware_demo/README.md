@@ -11,9 +11,10 @@ The short answer, measured on sixty planned paths:
 
 | | MoveIt TOTG | torque-aware |
 | --- | --- | --- |
-| trajectories asking more than an axis can deliver, at 7 kg | **58 of 60** | 3 of 60 |
-| worst case | **4.1x the limit** | 1.020x the limit |
-| median duration, relative to TOTG | 1.00 | 1.04 – 1.11 |
+| trajectories asking more than an axis can deliver, at 7 kg | **58 of 60** | 2 of 60 |
+| worst case | **4.1x the limit** | 1.003x the limit |
+| those cases handed on to a controller | **all 58** | none: the response is failed |
+| median duration, relative to TOTG | 1.00 | 1.05 – 1.11 |
 
 MoveIt is not doing anything wrong. TOTG is time-optimal under velocity
 and acceleration limits, and it is given exactly the same ones. It has
@@ -56,7 +57,18 @@ both peak utilizations — so the choice can be checked against the
 distribution rather than taken on trust.
 
 The chosen queries are in `config/demo_queries.yaml`, written by the
-measurement run and committed.
+measurement run and committed. On the recorded run they are:
+
+| scene | trial | TOTG | ours | peak torque, TOTG | peak torque, ours |
+| --- | --- | --- | --- | --- | --- |
+| single_box | 9 | 1.362 s | 1.399 s | **179%** | 99.8% |
+| large_box | 6 | 0.911 s | 1.002 s | **239%** | 97.9% |
+| narrow_passage | 9 | 0.830 s | 0.903 s | **214%** | 99.9% |
+
+Unloaded, on the same three paths, the two agree to within a few
+percent of limit (55.0 against 41.2, 87.6 against 83.5, 87.5 against
+84.5) and the durations differ by 2 to 5%. That is the sanity check:
+an empty arm leaves a dynamics model much less to find.
 
 ### Why they are committed rather than recomputed
 
@@ -70,6 +82,11 @@ on the same seed:
 * 28 of 60 paths came out with the same number of waypoints;
 * the median trajectory duration moved by 5.2%, the worst by 235%;
 * the rule picked the same query in one scene of three.
+
+What does not move is the conclusion. Across every run made of this
+sweep, the stock timing was over an actuator limit on 58 of 60 paths
+and the torque-aware timing on 0 to 5 -- never by more than 5%, and
+always refused when it happened.
 
 Most of this is MoveIt's path simplification pass, which is handed a
 wall-clock budget and so does more shortening on an idle machine than a

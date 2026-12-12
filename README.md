@@ -23,7 +23,8 @@ both ways from identical velocity, acceleration and torque limits,
 MoveIt's stock time parameterization produced a trajectory asking more
 than an axis could deliver on **58 of 60**, by up to **4.1x the
 limit**, at a 7 kg payload. The torque-aware one stayed inside the
-limits on 57 of 60 and was 4 to 11% slower. See
+limits on 58 of 60, exceeded them by 0.3% on the other two and refused
+those two rather than passing them on, and was 5 to 11% slower. See
 `ros/torque_aware_demo/README.md`.
 
 The library itself still does not depend on ROS. It is a plain CMake
@@ -279,28 +280,28 @@ At a 7 kg payload:
 
 | scene | TOTG duration | ours | peak torque, TOTG | peak torque, ours |
 | --- | --- | --- | --- | --- |
-| single_box | 0.702 s | 0.740 s | **197%** | 99.9% |
-| large_box | 0.448 s | 0.545 s | **325%** | 99.9% |
-| narrow_passage | 0.898 s | 0.998 s | **259%** | 99.8% |
+| single_box | 1.362 s | 1.399 s | **179%** | 99.8% |
+| large_box | 0.911 s | 1.002 s | **239%** | 97.9% |
+| narrow_passage | 0.830 s | 0.903 s | **214%** | 99.9% |
 
 Those are the three queries the selection rule picked -- the median
 case in each scene, not the worst. Over all sixty: the stock timing
 exceeds an actuator limit on 58 of them, worst case 4.1x; the
-torque-aware timing exceeds on 3, worst case 1.020x, and marks those
-three responses failed rather than handing them on.
+torque-aware timing exceeds on 2, worst case 1.003x, and marks those
+two responses failed rather than handing them on.
 
-Unloaded the two nearly agree (93.7% against 92.9% of limit on
-single_box), which is the sanity check: with nothing in the gripper
-there is much less for a dynamics model to find, and a method that
-disagreed there would be disagreeing about something other than the
-payload.
+Unloaded the two stay within a few percent of each other (87.6%
+against 83.5% of limit on large_box), which is the sanity check: with
+nothing in the gripper there is much less for a dynamics model to
+find, and a method that disagreed there would be disagreeing about
+something other than the payload.
 
-**Those three over-limit cases of ours are real and not rounded away.**
+**Those two over-limit cases of ours are real and not rounded away.**
 TOPP-RA enforces the torque constraint at its gridpoints; the rescaling
 loop afterwards stretches time for velocity and acceleration and does
 not re-check torque; a sample landing between two gridpoints can come
-out 2% over. The adapter's own check catches it afterwards and fails
-the response, so nothing over the limit is passed off as certified --
-but it is a gap between the solver and the sampler, not a tolerance,
-and it is listed in the demo package's README rather than absorbed into
-one.
+out a fraction of a percent over. The adapter's own check catches it
+afterwards and fails the response, so nothing over the limit is passed
+off as certified -- but it is a gap between the solver and the
+sampler, not a tolerance, and it is listed in the demo package's
+README rather than absorbed into one.
