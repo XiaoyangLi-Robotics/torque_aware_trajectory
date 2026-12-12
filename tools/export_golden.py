@@ -148,6 +148,200 @@ def export_dynamics(out_dir, scene):
 
 
 # ------------------------------------------------------------------------
+# part: feasibility
+# ------------------------------------------------------------------------
+# The 180 recorded trials never once left a joint limit or folded the arm
+# onto itself, so two of the feasibility rules were implemented against
+# the prototype's source and never against its behaviour. These cases
+# exist to trigger them. Everything here is searched for and recorded,
+# not hand-written: the verdicts are PyBullet's.
+FEASIBILITY_SEED = 20261212
+
+
+def self_pair_distances(robot_id, pairs, cutoff):
+    """The closest point on each self-collision pair, PyBullet's way.
+
+    The prototype queries with a cutoff of zero because it only wants to
+    know about contact. A wider cutoff is used here so a case can be
+    placed relative to the margin: PyBullet inflates each mesh by a
+    millimetre, so between two links it reports contact up to about two
+    millimetres before the geometry touches.
+    """
+    import pybullet as p
+
+    found = {}
+    for link_a, link_b in pairs:
+        points = p.getClosestPoints(robot_id, robot_id, distance=cutoff,
+                                    linkIndexA=link_a, linkIndexB=link_b)
+        if points:
+            found[(link_a, link_b)] = min(float(point[8]) for point in points)
+    return found
+
+
+def export_feasibility(out_dir, scene, scenarios):
+    import pybullet as p
+    from src.constraints.feasibility_checker import FeasibilityChecker
+    from src.robot.robot_model import RobotModel
+    from src.simulation.pybullet_env import PyBulletEnv
+
+    lower = np.asarray(scene["joint_lower_limits"])
+    upper = np.asarray(scene["joint_upper_limits"])
+    pairs = [tuple(pair) for pair in scene["feasibility"]["self_collision_pairs"]]
+
+    env = PyBulletEnv(gui=False)
+    env.connect()
+    env.load_world()
+    robot_id = env.load_robot()
+    robot = RobotModel(robot_id)
+    box = scenarios[0]
+    obstacle_ids = [env.add_box_obstacle(position=o["position"], size=o["size"])
+                    for o in box["obstacles"]]
+
+    def make_checker(ids):
+        return FeasibilityChecker(
+            robot_id, robot.movable_joints, robot.lower_limits,
+            robot.upper_limits, obstacle_ids=ids + [env.plane_id],
+            check_self_collision=True, safety_distance=0.03,
+            clearance_query_distance=0.5,
+            obstacle_ignored_links={env.plane_id: {-1}},
+        )
+
+    checkers = {"ground_only": make_checker([]), box["name"]: make_checker(obstacle_ids)}
+
+    def place(q):
+        for joint, value in zip(robot.movable_joints, q):
+            p.resetJointState(robot_id, joint, float(value))
+
+    # Fold joints 2, 4 and 6 -- the ones that can bring the wrist back
+    # to the shoulder -- across their range, and add seeded random
+    # configurations for whatever the grid misses.
+    candidates = []
+    folding = [1, 3, 5]
+    axis_values = [np.linspace(lower[axis], upper[axis], 9) for axis in folding]
+    for first in axis_values[0]:
+        for second in axis_values[1]:
+            for third in axis_values[2]:
+                q = np.zeros(len(lower))
+                q[folding[0]], q[folding[1]], q[folding[2]] = first, second, third
+                candidates.append(q)
+    rng = np.random.default_rng(FEASIBILITY_SEED)
+    candidates.extend(rng.uniform(lower, upper, size=(4000, len(lower))))
+
+    # Sort the candidates into what each one is useful for.
+    buckets = {"self_deep": [], "self_shallow": [], "self_near_miss": [],
+               "self_clear": [], "clearance": []}
+    for q in candidates:
+        place(q)
+        self_distances = self_pair_distances(robot_id, pairs, 0.05)
+        closest = min(self_distances.values()) if self_distances else None
+        if closest is not None and closest < -0.01:
+            buckets["self_deep"].append(q)
+        elif closest is not None and -0.002 <= closest < 0.0:
+            buckets["self_shallow"].append(q)
+        elif closest is not None and 0.0 < closest < 0.004:
+            buckets["self_near_miss"].append(q)
+        elif (closest is None or closest > 0.02) and \
+                len(buckets["self_clear"]) < 60:
+            # No pair is ever further than the query cutoff on this arm --
+            # link 0 and link 2 are always within a few centimetres -- so
+            # "clear" here means clear by ten times the margin.
+            buckets["self_clear"].append(q)
+        if closest is None or closest > 0.01:
+            clearance = checkers[box["name"]].analyze_configuration(list(q))[
+                "minimum_obstacle_clearance"]
+            if clearance is not None and 0.0 < clearance < 0.03:
+                buckets["clearance"].append(q)
+    print("[export] feasibility candidates found: " +
+          ", ".join(f"{name} {len(found)}" for name, found in buckets.items()))
+
+    cases = []
+
+    def add_case(name, scene_name, q, note):
+        place(q)
+        report = checkers[scene_name].analyze_configuration([float(v) for v in q])
+        self_distances = self_pair_distances(robot_id, pairs, 0.05)
+        closest_pair = min(self_distances.items(), key=lambda item: item[1]) \
+            if self_distances else None
+        cases.append({
+            "name": name,
+            "scene": scene_name,
+            "q": [float(v) for v in q],
+            "feasible": bool(report["feasible"]),
+            "reasons": list(report["reasons"]),
+            "minimum_obstacle_clearance": (
+                None if report["minimum_obstacle_clearance"] is None
+                else float(report["minimum_obstacle_clearance"])),
+            "joint_limit_violations": len(
+                checkers[scene_name].get_joint_limit_violations(
+                    [float(v) for v in q])),
+            "pybullet_min_self_distance": (
+                None if closest_pair is None else float(closest_pair[1])),
+            "pybullet_closest_self_pair": (
+                None if closest_pair is None else list(closest_pair[0])),
+            "note": note,
+        })
+
+    wanted = [
+        ("self_deep", 3, "folded well into itself; both sides must see it"),
+        ("self_shallow", 2, "touching, but by less than the 2 mm margin "
+                            "PyBullet adds across a pair of meshes"),
+        ("self_near_miss", 2, "clear by less than the margin: PyBullet may "
+                              "call this contact when the geometry does not"),
+        ("self_clear", 2, "control: nothing near anything"),
+        ("clearance", 2, "clear of the obstacle but inside the 30 mm safety "
+                         "distance"),
+    ]
+    for bucket, count, note in wanted:
+        found = buckets[bucket]
+        step = max(1, len(found) // max(1, count))
+        chosen = found[::step][:count]
+        scene_name = box["name"] if bucket == "clearance" else "ground_only"
+        for index, q in enumerate(chosen):
+            add_case(f"{bucket}_{index}", scene_name, q, note)
+
+    # Joint limits, constructed rather than searched: the rule is
+    # value < lower or value > upper, so the interesting cases are a
+    # hair either side of a limit and exactly on it.
+    middle = 0.5 * (lower + upper)
+    for axis, offset, name, note in [
+        (0, -1e-3, "joint_limit_below_lower", "axis 1 a millirad below its "
+                                              "lower limit"),
+        (3, +1e-3, "joint_limit_above_upper", "axis 4 a millirad above its "
+                                              "upper limit"),
+        (6, 0.0, "joint_limit_exactly_at", "axis 7 exactly on its upper "
+                                           "limit, which is inside it"),
+        (1, +0.5, "joint_limit_far_outside", "axis 2 half a radian past its "
+                                             "limit, where the arm is also "
+                                             "somewhere PyBullet cannot put "
+                                             "it"),
+    ]:
+        q = middle.copy()
+        q[axis] = (lower[axis] if offset < 0 else upper[axis]) + offset
+        add_case(name, "ground_only", q, note)
+
+    write_json(os.path.join(out_dir, "feasibility_cases.json"), {
+        "note": "Cases that trigger the feasibility rules the 180 recorded "
+                "trials never reached. Searched for with a seeded sweep over "
+                "joints 2, 4 and 6 plus random configurations; the verdicts "
+                "are PyBullet's, through the prototype's own "
+                "FeasibilityChecker, with the experiment's settings.",
+        "search_seed": FEASIBILITY_SEED,
+        "self_pair_query_cutoff_m": 0.05,
+        "scenes": {
+            "ground_only": {"boxes": [], "note": "the ground plane alone"},
+            box["name"]: {"boxes": box["obstacles"]},
+        },
+        "cases": cases,
+    })
+    env.disconnect()
+    return {
+        "cases": len(cases),
+        "search_seed": FEASIBILITY_SEED,
+        "candidates_examined": len(candidates),
+    }
+
+
+# ------------------------------------------------------------------------
 # part: collision
 # ------------------------------------------------------------------------
 def export_collision(out_dir, scene, scenarios):
@@ -884,7 +1078,7 @@ def main():
     parser.add_argument("--out", required=True, help="golden data directory")
     parser.add_argument("--part", default="all",
                         choices=["all", "dynamics", "collision",
-                                 "benchmark", "torques"])
+                                 "feasibility", "benchmark", "torques"])
     parser.add_argument("--trials", type=int, default=TRIALS,
                         help="trials per condition; only the full 20 can be "
                              "checked against the committed run")
@@ -927,6 +1121,8 @@ def main():
         manifest["inverse_dynamics"] = export_dynamics(out_dir, scene)
     if arguments.part in ("all", "collision"):
         manifest["collision"] = export_collision(out_dir, scene, scenarios)
+    if arguments.part in ("all", "feasibility"):
+        manifest["feasibility"] = export_feasibility(out_dir, scene, scenarios)
     if arguments.part in ("all", "benchmark"):
         manifest["benchmark"] = export_benchmark(out_dir, v1_root, scenarios)
     if arguments.part in ("all", "torques"):

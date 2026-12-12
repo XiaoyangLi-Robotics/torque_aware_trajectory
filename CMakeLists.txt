@@ -75,7 +75,8 @@ if(TAT_BUILD_TESTS)
   target_compile_definitions(time_parameterization PRIVATE
     TAT_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
-  foreach(name spline inverse_dynamics time_rescaler parameterization_strict pipeline collision)
+  foreach(name spline inverse_dynamics time_rescaler parameterization_strict
+               pipeline collision feasibility)
     add_executable(test_${name} test/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE
       tat_test_support GTest::gtest GTest::gtest_main)

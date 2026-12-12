@@ -70,6 +70,31 @@ general hygiene:
   in `test/golden/` came out of 0.6.3. Any alignment difference that
   cannot be explained otherwise should be checked against that gap first.
 
+### The tests
+
+`ctest` runs seven. Four check one thing each against the prototype --
+the spline fit, inverse dynamics, the time-rescaling loop, and the
+feasibility rules -- and three check the pipeline:
+
+| test | what it holds to account |
+|---|---|
+| `spline` | the not-a-knot fit, against Python's coefficients |
+| `inverse_dynamics` | torque at 0, 2 and 7 kg, against PyBullet's |
+| `time_rescaler` | the rescaling loop, on its own |
+| `parameterization_strict` | the solver alone: the prototype's own spline coefficients, gridpoints and Seidel solver, so only the solve is being compared |
+| `pipeline` | the whole thing from waypoints, including the collision recheck, on all 180 recorded trials |
+| `collision` | 4800 recorded link-to-obstacle distances |
+| `feasibility` | the rules the 180 trials never reached: joint limits, self-collision, and the safety distance |
+
+That last one exists because the recorded trials are not a complete
+test. On all 180 of them the arm stayed inside its limits and never
+folded onto itself, so two of the four feasibility rules were ported
+from reading the prototype's source and never checked against its
+behaviour. `test/golden/feasibility_cases.json` holds fifteen
+configurations searched for until they trigger each rule -- including a
+pair touching by 0.7 mm, a joint a millirad outside its limit, and one
+exactly on it, which is inside -- with PyBullet's verdict on each.
+
 ## What the library does, class by class
 
 | class | what it is for |
@@ -153,6 +178,26 @@ is asserted as a bound rather than smoothed over with a tolerance. Two
 of the 4800 rows disagree about whether a link is touching at all, and
 both have less than half a millimetre of real clearance, so the
 millimetre decides them.
+
+**What this means for the safety distance.** coal computes the exact
+distance between the geometry it is given; PyBullet reports the distance
+to a shape it has inflated by a millimetre. So the prototype, asked for
+a 30 mm safety distance, was in effect enforcing about 31 mm -- and
+about 32 mm between two links, since a self-collision pair is inflated
+on both sides. **This library does not imitate that margin.** Asked for
+30 mm it enforces 30 mm, which is what the number is supposed to mean.
+If you want the extra millimetre, or ten, ask for it: raise the safety
+distance. A margin buried in the geometry engine is not a safety
+property you can reason about, and one that only appears for meshes is
+worse -- it would silently vanish the day a link is modelled as a box.
+
+**Between two links there is no depth at all.** coal returns exactly
+zero for two intersecting meshes, whether they overlap by a micron or by
+a centimetre: three of the recorded self-collision cases, at true depths
+of 12.9 and 13.1 mm, all come back as zero. Self-collision is therefore
+a yes or no here and not a measurement, which is all the rule asks of
+it. Mesh against box does give a depth, which is why the obstacle
+numbers below exist at all.
 
 **Penetration depth is not compared.** On the 288 rows where both sides
 agree a link is inside an obstacle, the depths differ by a median of

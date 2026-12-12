@@ -34,6 +34,7 @@ digits.
 | `scene.json` | the world: base pose, gravity, joint limits, link names and masses, the three obstacle scenarios, how the payload is attached |
 | `inverse_dynamics.csv` | 200 random (q, q̇, q̈) through PyBullet inverse dynamics at 0, 2 and 7 kg -- the same 200 triples at each payload |
 | `collision_configurations.csv` | the 200 configurations used below |
+| `feasibility_cases.json` | fifteen configurations that trigger the feasibility rules the trials never reached, with PyBullet's verdict on each |
 | `collision_distances.csv` | for each of them, each link's distance to the nearest obstacle, in each scenario |
 | `benchmark/<scenario>__<condition>.csv` | the re-run's own benchmark CSV, in the prototype's format |
 | `trajectories/<scenario>/<condition>/trial_NNNN.json` | per trial: the geometric path, how it was parameterized, the timed trajectory, the certification verdicts, and the required torque at every sample |

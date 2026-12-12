@@ -101,6 +101,12 @@ class CollisionChecker {
   /// geometry, not for deciding feasibility.
   std::map<int, double> linkDistances(const Eigen::VectorXd &q) const;
 
+  /// The distance between each pair of links that is checked for
+  /// self-collision, keyed by the pair. Negative means penetration.
+  /// For comparing geometry, like linkDistances above.
+  std::map<std::pair<int, int>, double> selfPairDistances(
+      const Eigen::VectorXd &q) const;
+
   double clearance(const Eigen::VectorXd &q) const;
   bool isFree(const Eigen::VectorXd &q, double margin = 0.0) const;
 

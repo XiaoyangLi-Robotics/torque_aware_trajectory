@@ -196,6 +196,18 @@ std::map<int, double> CollisionChecker::linkDistances(
   return nearest;
 }
 
+std::map<std::pair<int, int>, double> CollisionChecker::selfPairDistances(
+    const Eigen::VectorXd &q) const {
+  computeDistances(q);
+  std::map<std::pair<int, int>, double> distances;
+  for (std::size_t index = 0; index < pairs_.size(); ++index)
+    if (pairs_[index].self)
+      distances.emplace(
+          std::make_pair(pairs_[index].link, pairs_[index].other_link),
+          geometry_data_->distanceResults[index].min_distance);
+  return distances;
+}
+
 double CollisionChecker::clearance(const Eigen::VectorXd &q) const {
   double smallest = std::numeric_limits<double>::infinity();
   for (const auto &entry : linkDistances(q))
