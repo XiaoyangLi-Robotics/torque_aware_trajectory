@@ -1,0 +1,61 @@
+# Per-axis limits for the KUKA LBR iiwa 7 R800.
+#
+# WHY THIS FILE EXISTS: the URDF shipped in pybullet_data gives every joint
+# the SAME placeholder limits -- 10.0 rad/s and 300.0 Nm. A real 7-axis arm
+# never has identical limits on all axes. Anything that reads the limits out
+# of the URDF is therefore certifying against a number KUKA never published.
+# The C++ side must load this file and overwrite the model's limits with it,
+# and a test must assert the effort limits in use are not the 300.0
+# placeholder.
+#
+# Copied from the PyBullet prototype's configs/robot_config.yaml so that both
+# implementations certify against identical numbers.
+
+robot:
+  model: kuka_iiwa/model.urdf
+
+  # Real per-axis maximum velocities from the official KUKA LBR iiwa 7 R800
+  # datasheet, in joint order A1..A7: 98, 98, 100, 130, 140, 180, 180 deg/s.
+  # Independently confirmed by IFL-CAMP/iiwa_stack PR #205, which made the
+  # same correction to the ROS URDF for the same reason.
+  real_velocity_limits_rad_s:
+    - 1.710423   # A1: 98 deg/s
+    - 1.710423   # A2: 98 deg/s
+    - 1.745329   # A3: 100 deg/s
+    - 2.268928   # A4: 130 deg/s
+    - 2.443461   # A5: 140 deg/s
+    - 3.141593   # A6: 180 deg/s
+    - 3.141593   # A7: 180 deg/s
+
+  # KUKA's published "Maximum torque" per axis, from the "Axis data" table in
+  # KUKA's "Sensitive robotics -- LBR iiwa" brochure. Corroborated by Osburg
+  # et al., Frontiers in Robotics and AI, 2022 (doi 10.3389/frobt.2022.892916),
+  # which used an iiwa 7 R800 and reports identical per-axis torque sensor
+  # ranges.
+  #
+  # Named "published_maximum" and not "continuous": neither source says
+  # whether this is a continuous-duty rating or a short-term peak, and for
+  # real motors those differ. Treat it as an upper bound to check against,
+  # not a value known to be sustainable indefinitely.
+  published_maximum_joint_torque_nm:
+    - 176.0   # A1
+    - 176.0   # A2
+    - 110.0   # A3
+    - 110.0   # A4
+    - 110.0   # A5
+    - 40.0    # A6
+    - 40.0    # A7
+
+  # Dry friction per joint, for toppra's JointTorque constraint. Zero, and
+  # explicitly a vector of zeros rather than an empty vector, because that is
+  # what the PyBullet prototype passes: np.zeros(dof). There is no measured
+  # friction data for this arm, and a guessed value would silently move the
+  # torque budget.
+  dry_friction_coefficients:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
