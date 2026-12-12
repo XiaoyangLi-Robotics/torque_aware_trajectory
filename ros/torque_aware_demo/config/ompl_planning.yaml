@@ -1,0 +1,53 @@
+# The planning pipeline the demo's move_group runs.
+#
+# One change from the stock pipeline, and it is the whole point:
+# default_planning_response_adapters/AddTimeOptimalParameterization is
+# replaced by the torque-aware one. The planner is MoveIt's own OMPL
+# RRTConnect, untouched -- this project does not plan paths, it times
+# them.
+/**:
+  ros__parameters:
+    ompl:
+      planning_plugins:
+        - ompl_interface/OMPLPlanner
+      request_adapters:
+        - default_planning_request_adapters/ResolveConstraintFrames
+        - default_planning_request_adapters/ValidateWorkspaceBounds
+        - default_planning_request_adapters/CheckStartStateBounds
+        - default_planning_request_adapters/CheckStartStateCollision
+      # In pipeline order. Time parameterization first, because
+      # ValidateSolution and DisplayMotionPath both want a timed
+      # trajectory, which is where AddTimeOptimalParameterization sat.
+      response_adapters:
+        - torque_aware_trajectory_ros/TorqueAwareTimeParameterization
+        - default_planning_response_adapters/ValidateSolution
+        - default_planning_response_adapters/DisplayMotionPath
+      planner_configs:
+        RRTConnect:
+          type: geometric::RRTConnect
+          range: 0.0  # let OMPL pick it from the state space's extent
+      manipulator:
+        planner_configs:
+          - RRTConnect
+        default_planner_config: RRTConnect
+        projection_evaluator: joints(lbr_iiwa_joint_1,lbr_iiwa_joint_2)
+        longest_valid_segment_fraction: 0.005
+        # Left on, which is stock MoveIt: the planner's path goes
+        # through a shortcutting pass before anyone times it. That pass
+        # is given a wall-clock budget, so it is one of the reasons
+        # this measurement does not repeat exactly; see the README.
+        simplify_solutions: true
+      # --- what the torque-aware adapter is configured with --------------
+      #
+      # MoveIt hands a response adapter the pipeline's own parameter
+      # namespace, so the adapter's settings live here, beside the
+      # planner's. They are the library's parameters, not MoveIt's.
+      #
+      # limits_yaml and inertia_yaml are filled in by the launch file,
+      # which knows where the library was installed.
+      acceleration_limit_rad_s2: 60.0
+      payload_kg: 0.0          # settable at runtime; see the README
+      payload_offset_m: [0.0, 0.0, 0.05]
+      sample_period_s: 0.02
+      max_waypoint_spacing_rad: 0.01
+      tolerance: 0.0

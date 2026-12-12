@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://relaxng.org/ns/structure/1.0"?>
+<package format="3">
+  <name>torque_aware_demo</name>
+  <version>0.4.0</version>
+  <description>
+    A MoveIt 2 configuration and a runnable demonstration for the
+    torque-aware time parameterization: the KUKA LBR iiwa in the three
+    scenes the PyBullet prototype used, planned with OMPL RRTConnect,
+    timed twice -- once by MoveIt's stock time-optimal parameterization
+    and once by the torque-aware adapter -- and executed against
+    ros2_control mock hardware. Nothing here is needed to use the
+    library or the wrapper; it exists to show the difference.
+  </description>
+  <maintainer email="282325046+m18121435968-collab@users.noreply.github.com">Xiaoyang Li</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>moveit_core</depend>
+  <depend>moveit_ros_planning</depend>
+  <depend>moveit_ros_planning_interface</depend>
+  <depend>pluginlib</depend>
+  <depend>ompl</depend>
+  <depend>torque_aware_trajectory_ros</depend>
+
+  <exec_depend>moveit_planners_ompl</exec_depend>
+  <exec_depend>moveit_kinematics</exec_depend>
+  <exec_depend>moveit_simple_controller_manager</exec_depend>
+  <exec_depend>moveit_ros_move_group</exec_depend>
+  <exec_depend>moveit_ros_visualization</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

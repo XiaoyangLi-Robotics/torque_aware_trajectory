@@ -1,0 +1,82 @@
+cmake_minimum_required(VERSION 3.22)
+project(torque_aware_demo)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(moveit_core REQUIRED)
+find_package(moveit_ros_planning REQUIRED)
+find_package(moveit_ros_planning_interface REQUIRED)
+find_package(pluginlib REQUIRED)
+find_package(ompl REQUIRED)
+# yaml-cpp comes in through torque_aware, and only through it: ROS ships
+# a vendored yaml-cpp whose config exports a differently named target,
+# and finding that one first leaves the library's link interface
+# pointing at a target nobody defined.
+find_package(torque_aware REQUIRED)
+find_package(torque_aware_trajectory_ros REQUIRED)
+
+# Where the library put its models and its limits files.
+get_filename_component(TORQUE_AWARE_SHARE
+                       "${torque_aware_DIR}/../../../share/torque_aware" ABSOLUTE)
+
+include(cmake/generate_demo_inputs.cmake)
+
+add_library(torque_aware_demo_scene src/demo_scene.cpp)
+target_include_directories(torque_aware_demo_scene PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+target_link_libraries(torque_aware_demo_scene PUBLIC
+  torque_aware::torque_aware)
+ament_target_dependencies(torque_aware_demo_scene PUBLIC
+  rclcpp moveit_core moveit_ros_planning)
+
+add_executable(compare_time_parameterization
+  src/compare_time_parameterization.cpp)
+target_link_libraries(compare_time_parameterization PRIVATE
+  torque_aware_demo_scene
+  torque_aware_trajectory_ros::torque_aware_certification
+  ${OMPL_LIBRARIES})
+target_include_directories(compare_time_parameterization PRIVATE
+  ${OMPL_INCLUDE_DIRS})
+ament_target_dependencies(compare_time_parameterization PUBLIC
+  rclcpp moveit_core moveit_ros_planning pluginlib)
+
+add_executable(run_demo src/run_demo.cpp)
+target_link_libraries(run_demo PRIVATE torque_aware_demo_scene)
+ament_target_dependencies(run_demo PUBLIC
+  rclcpp moveit_core moveit_ros_planning moveit_ros_planning_interface)
+
+install(TARGETS torque_aware_demo_scene
+  EXPORT ${PROJECT_NAME}Targets
+  LIBRARY DESTINATION lib ARCHIVE DESTINATION lib RUNTIME DESTINATION bin)
+install(TARGETS compare_time_parameterization run_demo
+  DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY include/ DESTINATION include)
+install(DIRECTORY config launch rviz scripts DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY "${TAT_GENERATED}/config" "${TAT_GENERATED}/models"
+        DESTINATION share/${PROJECT_NAME})
+# The library's own limits and inertia files, so the demo is one
+# package to point a launch file at.
+install(FILES
+  "${TORQUE_AWARE_SHARE}/config/kuka_iiwa_limits.yaml"
+  "${TORQUE_AWARE_SHARE}/config/kuka_iiwa_pybullet_inertia.yaml"
+  DESTINATION share/${PROJECT_NAME}/config)
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_demo_inputs test/test_demo_inputs.cpp)
+  target_link_libraries(test_demo_inputs torque_aware_demo_scene)
+  ament_target_dependencies(test_demo_inputs
+    rclcpp moveit_core moveit_ros_planning)
+  target_compile_definitions(test_demo_inputs PRIVATE
+    TAT_DEMO_GENERATED="${TAT_GENERATED}"
+    TAT_DEMO_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
+
+ament_export_targets(${PROJECT_NAME}Targets HAS_LIBRARY_TARGET)
+ament_export_dependencies(rclcpp moveit_core moveit_ros_planning
+  torque_aware_trajectory_ros)
+ament_package()

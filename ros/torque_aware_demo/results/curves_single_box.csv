@@ -1,0 +1,5 @@
+method,payload_kg,duration_s,max_utilization,samples,certified
+totg,0,1.36161747,0.550060991,70,yes
+torque_aware,0,1.39787603,0.412008038,71,yes
+totg,7,1.36161747,1.79036373,70,no
+torque_aware,7,1.39877722,0.998171127,71,yes

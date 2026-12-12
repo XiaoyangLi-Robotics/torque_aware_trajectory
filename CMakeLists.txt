@@ -83,7 +83,26 @@ include(CMakeFindDependencyMacro)
 find_dependency(pinocchio)
 find_dependency(coal)
 find_dependency(toppra)
-find_dependency(yaml-cpp)
+# Not find_dependency(yaml-cpp), which would be enough on its own but
+# is not here. find_package(ompl) puts ompl's own cmake directory on
+# CMAKE_MODULE_PATH, and that directory contains a Findyaml-cpp.cmake.
+# Any consumer that finds OMPL before us -- a MoveIt demo, say -- then
+# gets MODULE mode, which asks pkg-config and defines no target at all,
+# and the export below fails on a target nobody created. So: insist on
+# the config package, and accept the vendored spelling if that is what
+# turned up.
+if(NOT TARGET yaml-cpp::yaml-cpp)
+  find_package(yaml-cpp CONFIG QUIET)
+endif()
+if(NOT TARGET yaml-cpp::yaml-cpp AND TARGET yaml-cpp)
+  set_target_properties(yaml-cpp PROPERTIES IMPORTED_GLOBAL TRUE)
+  add_library(yaml-cpp::yaml-cpp ALIAS yaml-cpp)
+endif()
+if(NOT TARGET yaml-cpp::yaml-cpp)
+  message(FATAL_ERROR
+    \"torque_aware needs yaml-cpp, and no yaml-cpp::yaml-cpp target \"
+    \"could be found or made.\")
+endif()
 include(\"\${CMAKE_CURRENT_LIST_DIR}/torque_awareTargets.cmake\")
 ")
 configure_package_config_file(

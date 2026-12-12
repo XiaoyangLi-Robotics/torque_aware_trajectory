@@ -1,0 +1,60 @@
+# The same planner with no time parameterization at all.
+#
+# This is what the comparison tool plans with. It wants the geometric
+# path and nothing else, because it then hands the SAME path to both
+# time parameterizations in turn. Planning twice -- once through each
+# pipeline -- would compare two different paths out of a randomised
+# planner and report the difference as a property of the method.
+#
+# ValidateSolution stays because it is a check, not a transformation: it
+# leaves the timing alone.
+/**:
+  ros__parameters:
+    ompl_raw:
+      planning_plugins:
+        - ompl_interface/OMPLPlanner
+      request_adapters:
+        - default_planning_request_adapters/ResolveConstraintFrames
+        - default_planning_request_adapters/ValidateWorkspaceBounds
+        - default_planning_request_adapters/CheckStartStateBounds
+        - default_planning_request_adapters/CheckStartStateCollision
+      response_adapters:
+        - default_planning_response_adapters/ValidateSolution
+      planner_configs:
+        RRTConnect:
+          type: geometric::RRTConnect
+          range: 0.0  # let OMPL pick it from the state space's extent
+      manipulator:
+        planner_configs:
+          - RRTConnect
+        default_planner_config: RRTConnect
+        projection_evaluator: joints(lbr_iiwa_joint_1,lbr_iiwa_joint_2)
+        longest_valid_segment_fraction: 0.005
+        # Left on, which is stock MoveIt: the planner's path goes
+        # through a shortcutting pass before anyone times it. That pass
+        # is given a wall-clock budget, so it is one of the reasons
+        # this measurement does not repeat exactly; see the README.
+        simplify_solutions: true
+
+    # The two time parameterizations the tool loads by hand, each in the
+    # parameter namespace it is initialized with. Both are the real
+    # plugins, initialized the way MoveIt initializes them.
+    # The stock adapter's own parameters sit under a second "totg"
+    # level inside its namespace -- that nesting is the plugin's, not a
+    # typo here. Named something other than "totg" so the two levels
+    # are telling apart at a glance.
+    stock:
+      totg:
+        path_tolerance: 0.1
+        resample_dt: 0.02      # the same sampling period as ours
+        min_angle_change: 0.001
+
+    torque_aware:
+      # limits_yaml and inertia_yaml are filled in by the launch file,
+      # which knows where the library was installed.
+      acceleration_limit_rad_s2: 60.0
+      payload_kg: 7.0          # the load the selection rule is stated at
+      payload_offset_m: [0.0, 0.0, 0.05]
+      sample_period_s: 0.02
+      max_waypoint_spacing_rad: 0.01
+      tolerance: 0.0

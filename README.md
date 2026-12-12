@@ -13,10 +13,18 @@ It began as a PyBullet prototype in a graduate course project; this
 repository is the port of its certification half to C++, so it can run
 inside a standard planning pipeline instead of beside one.
 
-Status: **stage 3** -- the core library computes what the prototype
-computed, and a ROS 2 package wraps it: a certification service and a
-MoveIt planning response adapter that replaces the pipeline's time
-parameterization. No demo yet.
+Status: **stage 4** -- the core library computes what the prototype
+computed; a ROS 2 package wraps it as a certification service and a
+MoveIt planning response adapter; and a demo package runs the whole
+thing inside a real `move_group`, against the prototype's own scenes.
+
+On sixty paths planned by MoveIt's own OMPL RRTConnect and then timed
+both ways from identical velocity, acceleration and torque limits,
+MoveIt's stock time parameterization produced a trajectory asking more
+than an axis could deliver on **58 of 60**, by up to **4.1x the
+limit**, at a 7 kg payload. The torque-aware one stayed inside the
+limits on 57 of 60 and was 4 to 11% slower. See
+`ros/torque_aware_demo/README.md`.
 
 The library itself still does not depend on ROS. It is a plain CMake
 package; the wrapper in `ros/` finds it with `find_package` like any
@@ -39,8 +47,10 @@ src/          the library
 models/       the arm model, vendored so results do not depend on a pip
               package (see models/kuka_iiwa/PROVENANCE.md for where it
               came from and under which licences)
-ros/          the ROS 2 and MoveIt 2 wrapper, in its own ament package;
-              nothing above this line depends on ROS
+ros/          the ROS 2 and MoveIt 2 packages: torque_aware_trajectory_ros
+              is the wrapper (a service and a planning adapter),
+              torque_aware_demo is the MoveIt configuration and the
+              runnable comparison; nothing above this line depends on ROS
 test/golden/  what the PyBullet prototype computes, recorded run by run;
               the C++ side is graded against these files
 tools/        the exporter that produced them, run against the prototype
@@ -87,7 +97,8 @@ general hygiene:
 ### The tests
 
 `ctest` runs seven in the library, and `colcon test` another 21 cases
-in the ROS package. Four check one thing each against the prototype --
+in the wrapper package and 8 in the demo package. Four check one thing
+each against the prototype --
 the spline fit, inverse dynamics, the time-rescaling loop, and the
 feasibility rules -- and three check the pipeline:
 
@@ -248,3 +259,48 @@ honest reading is that most of the prototype's time is already inside
 compiled code -- toppra's solver and scipy's spline -- so there was not
 an order of magnitude to win, and without a torque constraint, where the
 Python layer does the most per gridpoint, the gap is 5.8x.
+
+
+## What it changes inside MoveIt
+
+`ros/torque_aware_demo` runs the whole thing: `move_group`, MoveIt's own
+OMPL RRTConnect, the three scenes the prototype used, `ros2_control`
+mock hardware, and RViz. The planner is untouched -- this project does
+not plan paths, it times them.
+
+The measurement plans each of the prototype's sixty challenging queries
+**once**, with no time parameterization in the pipeline at all, and
+hands that one path to both adapters. Both get the same published
+velocity limits, the same 60 rad/s^2, the same 0.02 s output sampling,
+and both are asked for the full limits. The only thing the torque-aware
+one is given that the stock one is not is the arm's dynamics.
+
+At a 7 kg payload:
+
+| scene | TOTG duration | ours | peak torque, TOTG | peak torque, ours |
+| --- | --- | --- | --- | --- |
+| single_box | 0.702 s | 0.740 s | **197%** | 99.9% |
+| large_box | 0.448 s | 0.545 s | **325%** | 99.9% |
+| narrow_passage | 0.898 s | 0.998 s | **259%** | 99.8% |
+
+Those are the three queries the selection rule picked -- the median
+case in each scene, not the worst. Over all sixty: the stock timing
+exceeds an actuator limit on 58 of them, worst case 4.1x; the
+torque-aware timing exceeds on 3, worst case 1.020x, and marks those
+three responses failed rather than handing them on.
+
+Unloaded the two nearly agree (93.7% against 92.9% of limit on
+single_box), which is the sanity check: with nothing in the gripper
+there is much less for a dynamics model to find, and a method that
+disagreed there would be disagreeing about something other than the
+payload.
+
+**Those three over-limit cases of ours are real and not rounded away.**
+TOPP-RA enforces the torque constraint at its gridpoints; the rescaling
+loop afterwards stretches time for velocity and acceleration and does
+not re-check torque; a sample landing between two gridpoints can come
+out 2% over. The adapter's own check catches it afterwards and fails
+the response, so nothing over the limit is passed off as certified --
+but it is a gap between the solver and the sampler, not a tolerance,
+and it is listed in the demo package's README rather than absorbed into
+one.
