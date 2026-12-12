@@ -1,7 +1,7 @@
 # What the certifier holds the arm to.
 #
 # The torque limits are KUKA's published per-axis figures for the
-# LBR iiwa 14 R820, not the URDF's: the model that ships with
+# LBR iiwa 7 R800, not the URDF's: the model that ships with
 # pybullet_data states 300 Nm on every axis, which is a placeholder.
 # Loading refuses a limit of exactly 300 Nm for that reason, here as in
 # the library.

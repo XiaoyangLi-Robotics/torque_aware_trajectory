@@ -44,11 +44,18 @@ class TorqueAwareTimeParameterization
     try {
       certification_ = std::make_unique<Certification>(
           Certification::Parameters::declare(node, parameter_namespace));
+      // The payload is the one thing that changes between motions in a
+      // real cell -- the gripper picks something up -- so it is
+      // settable at runtime rather than only at launch. Everything
+      // else about the arm is fixed and stays a launch parameter.
+      payload_subscription_ =
+          certification_->followPayloadParameter(node, parameter_namespace);
       RCLCPP_INFO(*logger_,
                   "torque-aware time parameterization ready: %zu axes, "
-                  "payload %.3f kg",
+                  "payload %.3f kg (set %s.payload_kg to change it "
+                  "without a restart)",
                   certification_->jointNames().size(),
-                  certification_->parameters().payload_kg);
+                  certification_->payload(), parameter_namespace.c_str());
     } catch (const std::exception &error) {
       unusable_ = error.what();
       RCLCPP_ERROR(*logger_, "torque-aware time parameterization is not "
@@ -116,7 +123,9 @@ class TorqueAwareTimeParameterization
         path(static_cast<int>(row), static_cast<int>(axis)) = values[axis];
     }
 
-    const double payload = certification_->parameters().payload_kg;
+    // Read once, so that a payload change landing mid-retime cannot
+    // produce a trajectory timed for one load and reported as another.
+    const double payload = certification_->payload();
     const tat::Certificate certificate =
         certification_->fromPath(certification_->reorder(group_joints, path),
                                  payload);
@@ -197,6 +206,9 @@ class TorqueAwareTimeParameterization
   }
 
   std::unique_ptr<Certification> certification_;
+  /// Kept because rclcpp unregisters the callback when it dies.
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr
+      payload_subscription_;
   std::string unusable_;
   std::optional<rclcpp::Logger> logger_;
 };

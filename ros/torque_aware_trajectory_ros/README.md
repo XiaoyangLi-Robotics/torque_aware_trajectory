@@ -105,6 +105,22 @@ torque_aware_time_parameterization:
 
 `config/torque_certification.yaml` is the full list with comments.
 
+**The payload can be changed while the node runs.** It is the one thing
+about a cell that changes between one motion and the next, so it is
+settable on a running node rather than only at launch:
+
+```bash
+ros2 param set /move_group <namespace>.payload_kg 7.0
+ros2 param set /torque_certifier payload_kg 7.0
+```
+
+The next trajectory is timed for the new load. A negative or
+non-finite value is refused and the old payload stays in force: a
+rejected change must never leave the arm certified against a load
+nobody asked for. Models are cached per payload, keyed to the gram, so
+alternating between two loads costs a model build only the first
+time.
+
 **A misconfigured adapter fails the response; it does not wave it
 through.** No limits, a 300 Nm placeholder where a published limit
 should be, no robot description, a path that gravity alone puts over a
@@ -131,8 +147,8 @@ path through it: the result comes back sampled, monotone in time,
 carrying velocities, marked succeeded -- and slower with 7 kg on the
 flange than without, which is the entire point of the adapter.
 
-What that does not cover: a full `move_group` run with a planner and a
-planning scene, and RViz. Those are the demo, which is the next stage.
-The arm's URDF also names its meshes with plain relative paths, which
-MoveIt cannot resolve -- harmless here, since none of this reads the
-geometry, but it has to be fixed before anything is displayed.
+What that does not cover: a full `move_group` run with a planner, a
+planning scene and RViz. That is `torque_aware_demo`, beside this
+package, which also fixes the thing that blocked it -- the arm's URDF
+names its meshes with plain relative paths, which PyBullet resolves and
+MoveIt does not.

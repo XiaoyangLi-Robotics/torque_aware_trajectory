@@ -4,6 +4,8 @@
 #include <cmath>
 #include <stdexcept>
 
+#include <rcl_interfaces/msg/set_parameters_result.hpp>
+#include <rclcpp/parameter.hpp>
 #include <tat/path.hpp>
 #include <tat/spline.hpp>
 #include <tat/time_parameterizer.hpp>
@@ -103,7 +105,55 @@ Certification::Certification(Parameters parameters)
                   ? tat::Limits::checked(parameters_.velocity_limits_rad_s,
                                          parameters_.torque_limits_nm)
                   : tat::Limits::fromYaml(parameters_.limits_yaml)) {
-  joint_names_ = modelFor(parameters_.payload_kg).jointNames();
+  setPayload(parameters_.payload_kg);
+  joint_names_ = modelFor(payload_kg_).jointNames();
+}
+
+double Certification::payload() const {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  return payload_kg_;
+}
+
+void Certification::setPayload(double payload_kg) {
+  if (!std::isfinite(payload_kg))
+    throw std::invalid_argument("a payload has to be a finite mass");
+  if (payload_kg < 0.0)
+    throw std::invalid_argument("a payload cannot have negative mass");
+  const std::lock_guard<std::mutex> lock(mutex_);
+  payload_kg_ = payload_kg;
+}
+
+rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr
+Certification::followPayloadParameter(const rclcpp::Node::SharedPtr &node,
+                                      const std::string &prefix) {
+  const std::string name =
+      prefix.empty() ? "payload_kg" : prefix + ".payload_kg";
+  return node->add_on_set_parameters_callback(
+      [this, name](const std::vector<rclcpp::Parameter> &parameters) {
+        rcl_interfaces::msg::SetParametersResult result;
+        result.successful = true;
+        for (const rclcpp::Parameter &parameter : parameters) {
+          if (parameter.get_name() != name) continue;
+          if (parameter.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE) {
+            result.successful = false;
+            result.reason = "payload_kg has to be a double, in kilograms";
+            break;
+          }
+          try {
+            // The callback runs before the parameter is stored, so
+            // throwing here is how the new value is refused -- and the
+            // old payload stays in force, which is the safe direction:
+            // a rejected change must never leave the arm certified
+            // against a load nobody asked for.
+            setPayload(parameter.as_double());
+          } catch (const std::exception &error) {
+            result.successful = false;
+            result.reason = error.what();
+            break;
+          }
+        }
+        return result;
+      });
 }
 
 const tat::RobotModel &Certification::modelFor(double payload_kg) const {

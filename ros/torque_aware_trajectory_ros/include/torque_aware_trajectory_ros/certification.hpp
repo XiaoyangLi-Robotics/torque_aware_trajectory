@@ -70,6 +70,28 @@ class Certification {
   /// model, and building one costs more than a solve.
   const tat::RobotModel &modelFor(double payload_kg) const;
 
+  /// The payload in force right now, in kilograms. Not simply
+  /// `parameters().payload_kg`: the payload is the one thing about a
+  /// cell that changes between one motion and the next, and a node that
+  /// had to be restarted before it would believe in a different gripper
+  /// load would be useless in the place this library is for.
+  double payload() const;
+
+  /// Change it. Throws if the value is negative or not finite, so the
+  /// caller can turn that into a rejected parameter rather than let it
+  /// through. Models are cached per payload, so alternating between two
+  /// loads costs a model build only the first time.
+  void setPayload(double payload_kg);
+
+  /// Wire `setPayload` to a node's parameter service, so that
+  ///   ros2 param set <node> <prefix>.payload_kg 7.0
+  /// takes effect on the next trajectory, with no restart. Returns the
+  /// handle, which the caller must keep: rclcpp drops the callback when
+  /// the handle dies.
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr
+  followPayloadParameter(const rclcpp::Node::SharedPtr &node,
+                         const std::string &prefix);
+
   /// Reorder columns of `values`, whose columns are named by
   /// `names`, into the model's own joint order. Throws if a joint the
   /// model needs is not named. This is not a formality: MoveIt's group
@@ -112,12 +134,15 @@ class Certification {
                                    const Eigen::MatrixXd &positions);
 
   double payloadOrDefault(double requested) const {
-    return requested < 0.0 ? parameters_.payload_kg : requested;
+    return requested < 0.0 ? payload() : requested;
   }
 
  private:
   Parameters parameters_;
   tat::Limits limits_;
+  /// Guarded by mutex_: the parameter callback runs on the node's
+  /// executor thread while a plan is being retimed on another.
+  double payload_kg_ = 0.0;
   std::vector<std::string> joint_names_;
   /// Keyed by payload in grams, so that a float comparison does not
   /// decide whether a model is reused.

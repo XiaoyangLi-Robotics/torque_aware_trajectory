@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -279,6 +280,59 @@ TEST(Derivatives, RefusesInstantsThatDoNotAdvance) {
   times << 0.0, 0.5, 0.5;
   EXPECT_THROW(Certification::differentiate(times, Eigen::MatrixXd::Zero(3, 1)),
                std::invalid_argument);
+}
+
+TEST(Payload, ChangesWhatTheArmIsTimedForWithoutARestart) {
+  auto parameters = realLimits();
+  parameters.emplace_back("payload_kg", 0.0);
+  auto node = nodeWith(parameters);
+  Certification certification(Certification::Parameters::declare(node, ""));
+  const auto handle = certification.followPayloadParameter(node, "");
+
+  EXPECT_DOUBLE_EQ(certification.payload(), 0.0);
+  const auto result =
+      node->set_parameter(rclcpp::Parameter("payload_kg", 7.0));
+  ASSERT_TRUE(result.successful) << result.reason;
+  EXPECT_DOUBLE_EQ(certification.payload(), 7.0);
+
+  // And it is the payload the work is actually done at, not just a
+  // number that was stored: a loaded arm needs more torque to hold
+  // still than an empty one.
+  Eigen::MatrixXd waypoints(2, 7);
+  waypoints << 0.0, 0.4, 0.0, -1.0, 0.0, 1.0, 0.0,
+               0.3, 0.4, 0.0, -1.0, 0.0, 1.0, 0.0;
+  const double loaded = certification.fromPath(waypoints, 7.0)
+                            .torque.front().max_utilization;
+  const double empty = certification.fromPath(waypoints, 0.0)
+                           .torque.front().max_utilization;
+  EXPECT_GT(loaded, empty);
+}
+
+TEST(Payload, RefusesAMassThatIsNotOneAndKeepsTheOldValue) {
+  auto parameters = realLimits();
+  parameters.emplace_back("payload_kg", 7.0);
+  auto node = nodeWith(parameters);
+  Certification certification(Certification::Parameters::declare(node, ""));
+  const auto handle = certification.followPayloadParameter(node, "");
+
+  for (double bad : {-1.0, std::numeric_limits<double>::quiet_NaN()}) {
+    const auto result =
+        node->set_parameter(rclcpp::Parameter("payload_kg", bad));
+    EXPECT_FALSE(result.successful) << bad << " should not be a payload";
+    // The old payload has to survive a rejected change. Falling back to
+    // zero would quietly certify the arm against an empty gripper.
+    EXPECT_DOUBLE_EQ(certification.payload(), 7.0);
+  }
+}
+
+TEST(Payload, ARequestsOwnPayloadOverridesTheCurrentDefault) {
+  auto parameters = realLimits();
+  parameters.emplace_back("payload_kg", 2.0);
+  Certification certification = certificationWith(parameters);
+  EXPECT_DOUBLE_EQ(certification.payloadOrDefault(-1.0), 2.0);
+  EXPECT_DOUBLE_EQ(certification.payloadOrDefault(7.0), 7.0);
+  certification.setPayload(5.0);
+  EXPECT_DOUBLE_EQ(certification.payloadOrDefault(-1.0), 5.0);
 }
 
 int main(int argc, char **argv) {

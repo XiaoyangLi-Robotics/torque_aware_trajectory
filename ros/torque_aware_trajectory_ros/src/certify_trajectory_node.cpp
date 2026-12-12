@@ -87,10 +87,15 @@ class CertifyTrajectoryNode {
                std::shared_ptr<CertifyTrajectory::Response> response) {
           serve(*request, *response);
         });
+    // A request may name its own payload, but the default is settable
+    // at runtime too, for the caller who certifies a whole shift's
+    // worth of motions after one tool change.
+    payload_subscription_ = certification_.followPayloadParameter(node_, "");
     RCLCPP_INFO(node_->get_logger(),
-                "certify_trajectory ready: %zu axes, default payload %.3f kg",
-                certification_.jointNames().size(),
-                certification_.parameters().payload_kg);
+                "certify_trajectory ready: %zu axes, default payload %.3f kg "
+                "(ros2 param set %s payload_kg <value> changes it)",
+                certification_.jointNames().size(), certification_.payload(),
+                node_->get_fully_qualified_name());
   }
 
  private:
@@ -266,6 +271,8 @@ class CertifyTrajectoryNode {
 
   rclcpp::Node::SharedPtr node_;
   Certification certification_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr
+      payload_subscription_;
   rclcpp::Service<CertifyTrajectory>::SharedPtr service_;
 };
 
