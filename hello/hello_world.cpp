@@ -72,7 +72,12 @@ toppra::Vector toVector(const std::vector<double>& values) {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  // Optional argument: scale the published torque limits. Running the
+  // program twice, at 1.0 and at something small, is what shows the torque
+  // constraint is actually binding rather than merely linked.
+  const double torque_scale = (argc > 1) ? std::stod(argv[1]) : 1.0;
+
   const std::string repo = TAT_REPO_DIR;
   const std::string urdf_path = repo + "/models/kuka_iiwa/model.urdf";
   const std::string limits_path = repo + "/config/kuka_iiwa_limits.yaml";
@@ -98,9 +103,10 @@ int main() {
   const std::vector<double> friction = readLimits(config, "dry_friction_coefficients", model.nv);
 
   for (Eigen::Index i = 0; i < model.nv; ++i) {
-    model.effortLimit[i] = torque[static_cast<std::size_t>(i)];
+    model.effortLimit[i] = torque_scale * torque[static_cast<std::size_t>(i)];
     model.velocityLimit[i] = velocity[static_cast<std::size_t>(i)];
   }
+  std::cout << "   torque limits scaled by:       " << torque_scale << "\n";
   std::cout << "   effort limits now in use:      "
             << model.effortLimit.transpose().format(row) << "\n";
 
@@ -203,6 +209,28 @@ int main() {
   const toppra::Bound interval = parametrizer.pathInterval();
   std::cout << "   gridpoints     " << solution.gridpoints.size() << "\n"
             << "   duration       " << (interval[1] - interval[0]) << " s\n";
+
+  // Is the torque constraint doing anything? Solve again without it: if the
+  // duration is unchanged, velocity and acceleration are the only active
+  // limits and this run says nothing about the torque path.
+  toppra::LinearConstraintPtrs without_torque{velocity_constraint, acceleration_constraint};
+  toppra::algorithm::TOPPRA reference(without_torque, path);
+  reference.setN(100);
+  if (reference.computePathParametrization(0.0, 0.0) != toppra::ReturnCode::OK) {
+    std::cerr << "!! the reference solve without the torque constraint failed\n";
+    return 1;
+  }
+  const toppra::ParametrizationData& reference_solution = reference.getParameterizationData();
+  toppra::parametrizer::ConstAccel reference_parametrizer(path, reference_solution.gridpoints,
+                                                          reference_solution.parametrization);
+  const toppra::Bound reference_interval = reference_parametrizer.pathInterval();
+  const double reference_duration = reference_interval[1] - reference_interval[0];
+  const double duration = interval[1] - interval[0];
+  std::cout << "   same path without the torque constraint: " << reference_duration << " s\n"
+            << "   torque constraint is "
+            << ((duration > reference_duration * (1.0 + 1e-6)) ? "BINDING (it slowed the trajectory down)"
+                                                               : "not binding here")
+            << "\n";
 
   heading("HELLO-WORLD OK");
   std::cout << "pinocchio, coal and toppra are installed, link together, and "
