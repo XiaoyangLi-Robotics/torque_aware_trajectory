@@ -65,6 +65,17 @@ passes. The recorded run of the demo, with every node's output, is in
 * why the comparison is fair;
 * the unloaded numbers.
 
+## Full torque curves
+
+For each scene's selected query: every axis's torque as a fraction of
+its limit, for MoveIt TOTG and the torque-aware plugin, unloaded and at
+7 kg. The README shows the `large_box` query at 7 kg only, as the
+highest of the seven axes at each sample.
+
+![single_box](../ros/torque_aware_demo/results/torque_utilization_single_box.png)
+![large_box](../ros/torque_aware_demo/results/torque_utilization_large_box.png)
+![narrow_passage](../ros/torque_aware_demo/results/torque_utilization_narrow_passage.png)
+
 **What the plugin does after TOPP-RA, and why.** TOPP-RA enforces the
 torque constraint only at its gridpoints. The rescaling after it
 stretches time for velocity and acceleration without looking at torque
