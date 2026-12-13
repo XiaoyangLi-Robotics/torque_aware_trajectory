@@ -1,0 +1,599 @@
+[INFO] [launch]: All log files can be found below /home/lee/.ros/log/2026-12-13-14-56-22-020581-XiaoyangLee-46583
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [derating_controller-1]: process started with pid [46586]
+[derating_controller-1] [INFO] [1797191782.266678176] [moveit_3494720941.moveit.ros.rdf_loader]: Loaded robot model in 0.0145326 seconds
+[derating_controller-1] [INFO] [1797191782.266905201] [moveit_3494720941.moveit.core.robot_model]: Loading robot model 'lbr_iiwa'...
+[derating_controller-1] [INFO] [1797191782.266918522] [moveit_3494720941.moveit.core.robot_model]: No root/virtual joint specified in SRDF. Assuming fixed joint
+[derating_controller-1] [WARN] [1797191782.301835967] [kdl_parser]: The root link lbr_iiwa_link_0 has an inertia specified in the URDF, but KDL does not support a root link with an inertia.  As a workaround, you can add an extra dummy link to your URDF.
+[derating_controller-1] [INFO] [1797191782.301988800] [moveit_3494720941.moveit.kinematics.kdl_kinematics_plugin]: Joint weights for group 'manipulator': 1 1 1 1 1 1 1
+[derating_controller-1] [INFO] [1797191782.327121613] [moveit_3494720941.moveit.ros.planning_pipeline]: Successfully loaded planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.328004276] [derating_controller]: Try loading adapter 'default_planning_request_adapters/ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.330169070] [derating_controller]: Loaded adapter 'default_planning_request_adapters/ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.330211997] [derating_controller]: Try loading adapter 'default_planning_request_adapters/ValidateWorkspaceBounds'
+[derating_controller-1] [INFO] [1797191782.330349474] [derating_controller]: Loaded adapter 'default_planning_request_adapters/ValidateWorkspaceBounds'
+[derating_controller-1] [INFO] [1797191782.330352593] [derating_controller]: Try loading adapter 'default_planning_request_adapters/CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.330361472] [derating_controller]: Loaded adapter 'default_planning_request_adapters/CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.330363401] [derating_controller]: Try loading adapter 'default_planning_request_adapters/CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.330369158] [derating_controller]: Loaded adapter 'default_planning_request_adapters/CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.331789372] [derating_controller]: Try loading adapter 'default_planning_response_adapters/ValidateSolution'
+[derating_controller-1] [INFO] [1797191782.339124181] [derating_controller]: Loaded adapter 'default_planning_response_adapters/ValidateSolution'
+[derating_controller-1] [INFO] [1797191782.342309162] [derating_controller]: torque-aware time parameterization ready: 7 axes, payload 7.000 kg (set torque_aware.payload_kg to change it without a restart), torque recheck on, at most 8 passes, controller recheck on: the controller's quintic between the waypoints is certified too
+[derating_controller-1] [INFO] [1797191782.383245774] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.383700063] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.383710914] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.383729795] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.383748104] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.384604137] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.384857912] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.388236352] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.388472757] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.388511900] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.388520847] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.388523771] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.388568842] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.388577904] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.388830031] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.388980032] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.391646644] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.391918559] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.391959602] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.391967459] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.391970039] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.391976779] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.391984926] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.392201870] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.392332392] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.393738260] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.393855287] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.393882801] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.393889945] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.393892351] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.393898535] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.393905875] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.394060621] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.394151447] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.396266909] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.396422188] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.396445167] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.396452741] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.396454784] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.396479737] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.396487614] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.396643168] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.396681105] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.418877429] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.419016712] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.419055474] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.419064020] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.419067026] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.419074196] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.419082949] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.419295942] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.419356840] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.421985253] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.422134681] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.422161317] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.422168923] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.422171408] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.422178775] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.422186614] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.422407940] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.422515958] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.424636290] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.424785561] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.424811145] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.424818757] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.424820893] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.424847399] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.424855812] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.425015175] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.425143058] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.427502223] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.427681865] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.427715652] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.427724760] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.427728011] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.427735220] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.427744189] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.427972927] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.428018355] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.450697947] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.450877221] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.450915055] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.450923194] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.450926025] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.450933245] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.450941999] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.451152932] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.451257332] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.454302487] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.454557088] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.454586783] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.454594378] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.454596929] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.454627968] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.454637200] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.454812022] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.454946900] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.457751418] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.457860296] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.457893724] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.457902335] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.457904928] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.457911395] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.457919841] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.458140305] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.458184476] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.470493377] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.470714107] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.470752253] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.470760908] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.470763641] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.470771142] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.470779622] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.471092180] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.471166584] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.483943993] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.484208340] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.484245279] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.484254321] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.484257181] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.484264149] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.484298864] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.484535693] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.484589165] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.488787812] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.488932011] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.488957227] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.488963814] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.488966263] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.488973026] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.488980155] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.489147225] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.489552944] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.491737275] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.491882160] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.491913619] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.491925182] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.491927801] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.491934491] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.491943059] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.492226309] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.492276909] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.514118253] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.514475607] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.514527710] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.514540083] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.514543394] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.514551456] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.514580642] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.514892645] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.514964367] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.527323727] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.527489404] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.527539941] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.527548648] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.527551237] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.527557821] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.527565765] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.527774933] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.527877356] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.529983366] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.530143000] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.530174088] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.530182497] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.530185214] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.530192189] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.530200903] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.530523918] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.530596053] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.553475769] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.553666686] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.553706475] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.553715885] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.553718790] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.553726126] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.553763837] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.554029576] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.554164403] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.556322476] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.556499111] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.556810778] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.556827020] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.556831461] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.556838512] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.556845736] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.557049893] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.557286016] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.560782361] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.561017375] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.561061553] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.561073341] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.561076430] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.561083569] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.561091911] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.561387401] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.561482956] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.573351764] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.573527492] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.573565352] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.573574056] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.573577248] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.573584705] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.573598964] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.573858614] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.573906601] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.586785995] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.587082388] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.587118190] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.587127389] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.587130181] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.587137512] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.587146817] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.587812014] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.587876357] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.601029185] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.601246847] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.601297253] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.601314946] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.601318473] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.601327107] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.601336977] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.601618265] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.601673299] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.615786054] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.615994339] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.616033554] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.616041737] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.616044696] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.616052053] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.616060848] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.616314565] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.616411075] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.619515635] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.619740286] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.619774075] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.619782839] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.619785423] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.619792513] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.619800676] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.620099153] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.620157106] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.632180595] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.632396335] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.632434706] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.632443802] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.632446385] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.632454053] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.632463423] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.632699704] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.632851908] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.635742667] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.635903557] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.635945410] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.635959004] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.635962579] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.635970057] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.635982377] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.636568570] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.636639859] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.650651022] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.650847396] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.650884433] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.650893572] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.650896529] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.650904295] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.650914338] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.651164618] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.651215819] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.674497740] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.674723478] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.674755790] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.674763349] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.674765685] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.674771970] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.674779297] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.674980539] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.675023116] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.696784370] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.696944604] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.696996280] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.697015024] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.697018214] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.697025397] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.697033362] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.697292568] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.697351325] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.701565505] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.701956145] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.701998018] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.702007589] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.702010624] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.702018867] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.702027765] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.702330772] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.702527746] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.706226002] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.706378429] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.706459756] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.706470189] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.706473198] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.706481135] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.706489294] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.706698444] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.706741669] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.729310745] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.729472080] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.729503266] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.729511986] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.729514401] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.729520772] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.729528469] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.729738917] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.729972116] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.732039374] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.732189739] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.732224762] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.732234529] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.732237733] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.732244765] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.732252666] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.732507474] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.732563060] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.756866559] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.757138975] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.757178503] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.757194887] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.757197895] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.757204574] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.757212748] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.757442120] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.757568673] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.763249364] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.763745990] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.763826222] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.763842936] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.763846009] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.763853305] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.763861199] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.764162368] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.764248841] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.786768559] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.786904069] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.786936604] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.786945115] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.786947838] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.786954924] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.786962841] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.787225646] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.787317635] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.802059129] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.802510147] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.802548527] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.802558194] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.802560871] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.802570126] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.802578468] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.802804068] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.803059900] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.805015990] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.805190492] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.805334190] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.805345514] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.805348301] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.805355456] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.805364823] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.805590038] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.805654244] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.808465704] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.808725649] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.808763899] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.808772820] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.808775487] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.808782180] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.808790328] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.809015573] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.809165514] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.812138084] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.812599451] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.812635593] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.812644416] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.812647166] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.812696480] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.812709910] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.812938192] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.813024588] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.816835587] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.817007115] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.817149707] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.817167640] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.817170293] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.817177784] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.817273485] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.817555790] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.817692302] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.820594560] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.820905719] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.820945074] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.820954664] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.820958304] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.820965825] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.820974525] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.821211010] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.821265355] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.844800043] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.845056900] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.845095898] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.845105979] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.845108826] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.845116084] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.845124946] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.845366604] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.845421235] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.847786826] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.847929928] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.847957499] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.847964616] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.847966976] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.847974341] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.847981742] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.848159309] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.848247255] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.850293822] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.850459914] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.850488781] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.850497360] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.850499463] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.850505099] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.850512222] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.850664570] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.850779134] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.853354808] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.853577084] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.853606962] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.853615724] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.853618661] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.853624994] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.853632433] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.853835624] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.854002689] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.855918256] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.856092153] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.856121562] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.856130243] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.856133100] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.856139799] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.856147838] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.856356012] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.856498949] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.859749071] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.859921200] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.859971234] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.859983987] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.859986460] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.859993102] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.860001396] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.860270405] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.860351778] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.872409615] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.872565609] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.872604520] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.872613843] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.872616593] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.872623448] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.872632684] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.872889951] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.872946241] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.896437335] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.896664221] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.896697633] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.896705828] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.896709062] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.896715867] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.896723962] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.896955573] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.897151630] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.900001772] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.900164611] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.900201579] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.900210973] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.900214657] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.900221526] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.900230625] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.900466505] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.900518319] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.903559699] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.903786549] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.903824347] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.903833257] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.903842514] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.903849779] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.903858118] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.904090232] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.904234438] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.906970805] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.907310199] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.907351334] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.907361366] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.907369663] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.907381416] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.907390722] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.907672056] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.907761202] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.920338062] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.920532899] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.920565441] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.920574162] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.920576730] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.920583166] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.920591514] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.920807345] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.920856410] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.933246978] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.933475753] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.933510600] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.933519228] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.933521810] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.933528142] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.933535415] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.933754029] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.933903505] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.936568917] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.936705777] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.936737930] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.936746634] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.936749181] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.936755788] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.936763810] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.937241640] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.937383911] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.941109661] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.941330339] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.941363445] [derating_controller]: Calling PlanningRequestAdapter 'ResolveConstraintFrames'
+[derating_controller-1] [INFO] [1797191782.941372275] [derating_controller]: Calling PlanningRequestAdapter 'ValidateWorkspaceBounds'
+[derating_controller-1] [WARN] [1797191782.941375110] [moveit_3494720941.moveit.ros.validate_workspace_bounds]: It looks like the planning volume was not specified. Using default values.
+[derating_controller-1] [INFO] [1797191782.941381480] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateBounds'
+[derating_controller-1] [INFO] [1797191782.941389377] [derating_controller]: Calling PlanningRequestAdapter 'CheckStartStateCollision'
+[derating_controller-1] [INFO] [1797191782.941651544] [moveit_3494720941.moveit.planners.ompl.model_based_planning_context]: Planner configuration 'manipulator' will use planner 'geometric::RRTConnect'. Additional configuration parameters will be set when the planner is constructed.
+[derating_controller-1] [INFO] [1797191782.941878382] [derating_controller]: Calling Planner 'OMPL'
+[derating_controller-1] [INFO] [1797191782.945317299] [derating_controller]: Calling PlanningResponseAdapter 'ValidateSolution'
+[derating_controller-1] [WARN] [1797191782.945553246] [moveit_3494720941.moveit.ros.planning_pipeline]: The planner plugin did not fill out the 'planner_id' field of the MotionPlanResponse. Setting it to the planner ID name of the MotionPlanRequest assuming that the planner plugin does warn you if it does not use the requested planner.
+[derating_controller-1] [INFO] [1797191782.945572043] [derating_controller]: tune: 60 of 60 queries planned
+[derating_controller-1] [INFO] [1797191783.559736385] [derating_controller]: global k=0.505000: 51 over, 0 refused, worst 3.1911
+[derating_controller-1] [INFO] [1797191783.684116622] [derating_controller]: global k=0.257500: 28 over, 0 refused, worst 1.9007
+[derating_controller-1] [INFO] [1797191783.825768374] [derating_controller]: global k=0.133750: 4 over, 0 refused, worst 1.2396
+[derating_controller-1] [INFO] [1797191783.997197309] [derating_controller]: global k=0.071875: 0 over, 0 refused, worst 0.9536
+[derating_controller-1] [INFO] [1797191784.139034209] [derating_controller]: global k=0.102813: 1 over, 0 refused, worst 1.0867
+[derating_controller-1] [INFO] [1797191784.287441057] [derating_controller]: global k=0.087344: 1 over, 0 refused, worst 1.0399
+[derating_controller-1] [INFO] [1797191784.447462070] [derating_controller]: global k=0.079609: 0 over, 0 refused, worst 0.9761
+[derating_controller-1] [INFO] [1797191784.606232807] [derating_controller]: global k=0.083477: 1 over, 0 refused, worst 1.0130
+[derating_controller-1] [INFO] [1797191784.774571096] [derating_controller]: global k=0.081543: 0 over, 0 refused, worst 0.9922
+[derating_controller-1] [INFO] [1797191784.932316098] [derating_controller]: global k=0.082510: 0 over, 0 refused, worst 0.9524
+[derating_controller-1] [INFO] [1797191785.087570372] [derating_controller]: global k=0.082993: 0 over, 0 refused, worst 0.9287
+[derating_controller-1] [INFO] [1797191785.241566303] [derating_controller]: global k=0.083235: 1 over, 0 refused, worst 1.0213
+[derating_controller-1] [INFO] [1797191785.396534555] [derating_controller]: global k=0.083114: 0 over, 0 refused, worst 0.9259
+[derating_controller-1] [INFO] [1797191785.553210834] [derating_controller]: global k=0.083174: 0 over, 0 refused, worst 0.9724
+[derating_controller-1] [INFO] [1797191785.553296843] [derating_controller]: global k = 0.083174
+[derating_controller-1] [INFO] [1797191788.441430138] [derating_controller]: per-axis TOTG at uniform k vs stock adapter: largest duration difference 0 s
+[derating_controller-1] [INFO] [1797191788.603607022] [derating_controller]: pass 1 axis 1: k_1 = 1.000000
+[derating_controller-1] [INFO] [1797191791.114365512] [derating_controller]: pass 1 axis 2: k_2 = 0.089106
+[derating_controller-1] [INFO] [1797191791.290532976] [derating_controller]: pass 1 axis 3: k_3 = 1.000000
+[derating_controller-1] [INFO] [1797191793.640654941] [derating_controller]: pass 1 axis 4: k_4 = 0.106901
+[derating_controller-1] [INFO] [1797191793.801591179] [derating_controller]: pass 1 axis 5: k_5 = 1.000000
+[derating_controller-1] [INFO] [1797191796.393961975] [derating_controller]: pass 1 axis 6: k_6 = 0.091400
+[derating_controller-1] [INFO] [1797191796.551990774] [derating_controller]: pass 1 axis 7: k_7 = 1.000000
+[derating_controller-1] [INFO] [1797191796.709852517] [derating_controller]: pass 2 axis 1: k_1 = 1.000000
+[derating_controller-1] [INFO] [1797191799.074085837] [derating_controller]: pass 2 axis 2: k_2 = 0.092720
+[derating_controller-1] [INFO] [1797191799.219505016] [derating_controller]: pass 2 axis 3: k_3 = 1.000000
+[derating_controller-1] [INFO] [1797191801.420662818] [derating_controller]: pass 2 axis 4: k_4 = 0.111262
+[derating_controller-1] [INFO] [1797191801.578975859] [derating_controller]: pass 2 axis 5: k_5 = 1.000000
+[derating_controller-1] [INFO] [1797191803.694811308] [derating_controller]: pass 2 axis 6: k_6 = 0.106540
+[derating_controller-1] [INFO] [1797191803.839683675] [derating_controller]: pass 2 axis 7: k_7 = 1.000000
+[derating_controller-1] [INFO] [1797191803.982636582] [derating_controller]: pass 3 axis 1: k_1 = 1.000000
+[derating_controller-1] [INFO] [1797191806.093186107] [derating_controller]: pass 3 axis 2: k_2 = 0.093661
+[derating_controller-1] [INFO] [1797191806.233085237] [derating_controller]: pass 3 axis 3: k_3 = 1.000000
+[derating_controller-1] [INFO] [1797191808.398379917] [derating_controller]: pass 3 axis 4: k_4 = 0.111262
+[derating_controller-1] [INFO] [1797191808.539713080] [derating_controller]: pass 3 axis 5: k_5 = 1.000000
+[derating_controller-1] [INFO] [1797191810.687105749] [derating_controller]: pass 3 axis 6: k_6 = 0.106595
+[derating_controller-1] [INFO] [1797191810.846221266] [derating_controller]: pass 3 axis 7: k_7 = 1.000000
+[INFO] [derating_controller-1]: process has finished cleanly [pid 46586]

@@ -99,11 +99,23 @@ if(joint_trajectory_controller_FOUND)
   target_include_directories(probing_comparison PRIVATE ${OMPL_INCLUDE_DIRS})
   ament_target_dependencies(probing_comparison PUBLIC
     rclcpp moveit_core moveit_ros_planning joint_trajectory_controller)
+  # The derating comparison again, judged on the controller's
+  # interpolation; see docs/derating_controller_preregistration.md.
+  add_executable(derating_controller src/derating_controller.cpp)
+  target_link_libraries(derating_controller PRIVATE
+    torque_aware_demo_scene
+    torque_aware_trajectory_ros::torque_aware_certification
+    ${OMPL_LIBRARIES})
+  target_include_directories(derating_controller PRIVATE ${OMPL_INCLUDE_DIRS})
+  ament_target_dependencies(derating_controller PUBLIC
+    rclcpp moveit_core moveit_ros_planning pluginlib joint_trajectory_controller)
   install(TARGETS followup_experiments interpolation_diagnosis probing_comparison
+          derating_controller
           DESTINATION lib/${PROJECT_NAME})
 else()
   message(STATUS "joint_trajectory_controller not found: "
-                 "followup_experiments, interpolation_diagnosis and probing_comparison are not built")
+                 "followup_experiments, interpolation_diagnosis, probing_comparison and "
+                 "derating_controller are not built")
 endif()
 
 add_executable(run_demo src/run_demo.cpp)
