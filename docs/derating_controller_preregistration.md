@@ -45,7 +45,7 @@ On the **test set**, the 60 held-out queries:
   0 kg and at 7 kg. Its median duration over stock TOTG's is 1.041 to
   1.051 at 0 kg and 1.125 to 1.146 at 7 kg.
 * **Stock TOTG** under the same check, from section 1 of that file: at
-  7 kg it is over on 59 to 60 of 60, worst 3.606x to 6.706x. At 0 kg it
+  7 kg it is over on 59 to 60 of 60, worst 4.434x to 6.706x. At 0 kg it
   is over on 21 to 32 of 60.
 * **Not known:** TOTG with any derating, under this check, on the test
   set.
@@ -166,3 +166,13 @@ the tuning set's numbers under (b), which is what the README's first
 results table will show once that table is updated.
 
 The README is updated only after the results are in.
+
+## Correction, before any run
+
+*Added 2026-12-13, in a commit of its own, before the harness existed
+and before anything was run.*
+
+As first committed, "What is known" gave stock TOTG's worst under (b)
+at 7 kg on the test set as 3.606x to 6.706x. The 3.606x was the 20 ms
+column of that table, not the (b) column. The (b) range is 4.434x to
+6.706x, and the text above now says so. Nothing else was changed.
