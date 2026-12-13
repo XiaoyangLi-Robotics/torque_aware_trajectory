@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Generate the held-out test queries for the derated-TOTG comparison.
+
+See docs/derating_preregistration.md. The rule is the prototype's own:
+this script calls `find_challenging_goal` from a v1.0 checkout, with the
+checker, the baseline planner, the start configuration and the draw
+limit the original benchmark used (tools/export_golden.py,
+run_condition). Nothing about the rule is reimplemented here. The only
+thing that differs from the queries in test/golden is the seed.
+
+Before generating anything it regenerates the tuning set -- seed 0 --
+and requires every goal to equal the one in
+test/golden/benchmark/<scene>__constrained_payload.csv exactly. If that
+fails, the script is not calling the rule the way the benchmark did, and
+it stops.
+
+Read-only with respect to the prototype: it chdir's into the checkout
+because the prototype loads its configs by relative path, and writes
+only to --out.
+
+  <v1.0>/.venv/Scripts/python.exe tools/generate_test_queries.py \
+      --v1 <path to a v1.0 checkout> \
+      --golden test/golden \
+      --out ros/torque_aware_demo/config/test_queries.yaml
+"""
+import argparse
+import csv
+import json
+import os
+import random
+import sys
+
+# The benchmark's own settings; see tools/export_golden.py.
+START_Q = [0.0, 0.4, 0.0, -1.0, 0.0, 1.0, 0.0]
+TRIALS = 20
+TUNING_SEED = 0            # what the benchmark ran with
+TEST_SEED = 20261212       # fixed in docs/derating_preregistration.md
+MAX_GOAL_TRIALS = 500      # run_single_trial's default
+BASELINE_STEPS = 30
+
+
+def goals_for(scenario, seed):
+    """One goal per trial, trial seed = seed + trial, exactly as
+    run_benchmark / run_single_trial seed and search."""
+    from src.constraints.feasibility_checker import FeasibilityChecker
+    from src.experiments.benchmark_runner import find_challenging_goal
+    from src.planning.baseline_planner import BaselinePlanner
+    from src.robot.robot_model import RobotModel
+    from src.simulation.pybullet_env import PyBulletEnv
+
+    env = PyBulletEnv(gui=False)
+    env.connect()
+    plane_id = env.load_world()
+    robot_id = env.load_robot()
+    obstacle_ids = [
+        env.add_box_obstacle(position=o["position"], size=o["size"])
+        for o in scenario["obstacles"]
+    ]
+    robot = RobotModel(robot_id)
+    checker = FeasibilityChecker(
+        robot_id, robot.movable_joints, robot.lower_limits, robot.upper_limits,
+        obstacle_ids=obstacle_ids + [plane_id],
+        check_self_collision=True, safety_distance=0.03,
+        clearance_query_distance=0.5, obstacle_ignored_links={plane_id: {-1}},
+    )
+    baseline = BaselinePlanner(num_steps=BASELINE_STEPS)
+    out = []
+    for trial in range(TRIALS):
+        random.seed(seed + trial)
+        goal, info = find_challenging_goal(
+            checker, baseline, START_Q, robot.lower_limits,
+            robot.upper_limits, MAX_GOAL_TRIALS,
+        )
+        out.append({
+            "trial": trial,
+            "trial_seed": seed + trial,
+            "goal": None if goal is None else [float(v) for v in goal],
+            "draws": info["goal_search_trial"],
+        })
+    env.disconnect()
+    return out
+
+
+def recorded_goals(golden, name):
+    path = os.path.join(golden, "benchmark", f"{name}__constrained_payload.csv")
+    with open(path, newline="", encoding="utf-8") as handle:
+        rows = [r for r in csv.DictReader(handle) if r["goal_mode"] == "challenging"]
+    return {int(r["trial_id"]): json.loads(r["goal_q"]) for r in rows}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--v1", required=True)
+    parser.add_argument("--golden", required=True)
+    parser.add_argument("--out", required=True)
+    arguments = parser.parse_args()
+    golden = os.path.abspath(arguments.golden)
+    out_path = os.path.abspath(arguments.out)
+    v1_root = os.path.abspath(arguments.v1)
+    sys.path.insert(0, v1_root)
+    os.chdir(v1_root)
+
+    import yaml
+    with open("configs/scenarios.yaml", encoding="utf-8") as handle:
+        scenarios = yaml.safe_load(handle)["scenarios"]
+
+    # 1. The rule, called this way, must give back the tuning set.
+    tuning = {}
+    for scenario in scenarios:
+        name = scenario["name"]
+        recorded = recorded_goals(golden, name)
+        regenerated = goals_for(scenario, TUNING_SEED)
+        for row in regenerated:
+            if row["goal"] != recorded.get(row["trial"]):
+                sys.exit(f"{name} trial {row['trial']}: regenerated goal "
+                         f"{row['goal']} != recorded {recorded.get(row['trial'])}")
+        tuning[name] = [tuple(g) for g in recorded.values()]
+        print(f"[test-queries] {name}: seed {TUNING_SEED} reproduces all "
+              f"{len(regenerated)} recorded goals exactly", flush=True)
+
+    # 2. The test set: the same rule, the pre-registered seed.
+    lines = [
+        "# GENERATED by tools/generate_test_queries.py. Do not edit.",
+        "#",
+        "# Held-out test queries for the derated-TOTG comparison; see",
+        "# docs/derating_preregistration.md. The prototype's own",
+        "# find_challenging_goal at 90affea, with the benchmark's settings,",
+        f"# trial seed {TEST_SEED} + trial. The same call with seed",
+        f"# {TUNING_SEED} reproduced every recorded tuning goal exactly.",
+        "queries:",
+    ]
+    missing = 0
+    for scenario in scenarios:
+        name = scenario["name"]
+        for row in goals_for(scenario, TEST_SEED):
+            if row["goal"] is None:
+                missing += 1
+                print(f"[test-queries] {name} trial {row['trial']}: no goal "
+                      f"in {MAX_GOAL_TRIALS} draws -- reported missing", flush=True)
+                continue
+            if tuple(row["goal"]) in tuning[name]:
+                sys.exit(f"{name} trial {row['trial']}: equals a tuning goal")
+            lines += [
+                f"  - scenario: {name}",
+                f"    trial: {row['trial']}",
+                f"    trial_seed: {row['trial_seed']}",
+                f"    draws: {row['draws']}",
+                f"    start: [{', '.join(repr(v) for v in START_Q)}]",
+                f"    goal: [{', '.join(repr(v) for v in row['goal'])}]",
+            ]
+        print(f"[test-queries] {name}: generated", flush=True)
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(lines) + "\n")
+    print(f"[test-queries] wrote {out_path}; {missing} missing", flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -44,6 +44,17 @@ target_include_directories(compare_time_parameterization PRIVATE
 ament_target_dependencies(compare_time_parameterization PUBLIC
   rclcpp moveit_core moveit_ros_planning pluginlib)
 
+# The pre-registered comparison against TOTG with derated acceleration;
+# see docs/derating_preregistration.md.
+add_executable(derating_experiment src/derating_experiment.cpp)
+target_link_libraries(derating_experiment PRIVATE
+  torque_aware_demo_scene
+  torque_aware_trajectory_ros::torque_aware_certification
+  ${OMPL_LIBRARIES})
+target_include_directories(derating_experiment PRIVATE ${OMPL_INCLUDE_DIRS})
+ament_target_dependencies(derating_experiment PUBLIC
+  rclcpp moveit_core moveit_ros_planning pluginlib)
+
 add_executable(run_demo src/run_demo.cpp)
 target_link_libraries(run_demo PRIVATE torque_aware_demo_scene)
 ament_target_dependencies(run_demo PUBLIC
@@ -52,7 +63,7 @@ ament_target_dependencies(run_demo PUBLIC
 install(TARGETS torque_aware_demo_scene
   EXPORT ${PROJECT_NAME}Targets
   LIBRARY DESTINATION lib ARCHIVE DESTINATION lib RUNTIME DESTINATION bin)
-install(TARGETS compare_time_parameterization run_demo
+install(TARGETS compare_time_parameterization derating_experiment run_demo
   DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY config launch rviz scripts DESTINATION share/${PROJECT_NAME})
