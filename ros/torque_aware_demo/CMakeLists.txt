@@ -55,6 +55,27 @@ target_include_directories(derating_experiment PRIVATE ${OMPL_INCLUDE_DIRS})
 ament_target_dependencies(derating_experiment PUBLIC
   rclcpp moveit_core moveit_ros_planning pluginlib)
 
+# The acceleration-by-payload grid, the dense torque check and the
+# timing; see docs/grid_preregistration.md. The dense check calls
+# joint_trajectory_controller's own interpolation, so this is built only
+# where that package is installed -- the native setup, not the CI image.
+find_package(joint_trajectory_controller QUIET)
+if(joint_trajectory_controller_FOUND)
+  add_executable(followup_experiments src/followup_experiments.cpp)
+  target_link_libraries(followup_experiments PRIVATE
+    torque_aware_demo_scene
+    torque_aware_trajectory_ros::torque_aware_certification
+    ${OMPL_LIBRARIES})
+  target_include_directories(followup_experiments PRIVATE ${OMPL_INCLUDE_DIRS})
+  ament_target_dependencies(followup_experiments PUBLIC
+    rclcpp moveit_core moveit_ros_planning pluginlib
+    joint_trajectory_controller)
+  install(TARGETS followup_experiments DESTINATION lib/${PROJECT_NAME})
+else()
+  message(STATUS "joint_trajectory_controller not found: "
+                 "followup_experiments is not built")
+endif()
+
 add_executable(run_demo src/run_demo.cpp)
 target_link_libraries(run_demo PRIVATE torque_aware_demo_scene)
 ament_target_dependencies(run_demo PUBLIC
