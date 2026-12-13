@@ -18,6 +18,10 @@ namespace tat {
 /// the demo package's tests -- fits, per segment and per joint, the
 /// quintic that matches position, velocity and acceleration at both
 /// ends, when every waypoint carries all three. This library's do.
+/// Waypoints with velocity but no acceleration get the cubic that
+/// matches position and velocity, and waypoints with position alone a
+/// straight line, whose velocity steps at every waypoint where the
+/// slope changes.
 ///
 /// Certifying the waypoints says nothing about the motion between them,
 /// and the quintic can swing past both ends: when the time-optimal
@@ -27,6 +31,16 @@ namespace tat {
 /// 20 ms waypoints that are all inside the torque limits come out more
 /// than 40 % over in between. See docs/followup_results.md.
 
+/// Which of the three the controller uses, decided as it decides: from
+/// what the waypoints carry. An empty matrix means a field is absent.
+enum class Interpolation { kLinear, kCubic, kQuintic };
+
+/// Throws when the waypoints carry accelerations without velocities,
+/// which the controller does not interpolate, or a field for some
+/// waypoints and not others.
+Interpolation interpolationFor(const SampledTrajectory &waypoints);
+const char *nameOf(Interpolation interpolation);
+
 /// Where to look at the interpolated motion. Both ends of every segment
 /// are always looked at.
 struct Probing {
@@ -34,6 +48,8 @@ struct Probing {
   double grid_step = 1e-3;
   /// Also wherever an axis's acceleration peaks inside a segment: the
   /// real roots of that axis's jerk, which for a quintic is quadratic.
+  /// A cubic's acceleration is linear and a line's is zero, so for
+  /// those the ends already hold the peaks.
   bool acceleration_extrema = true;
 };
 
@@ -50,12 +66,20 @@ struct Probes {
 
 Probes probesFor(const SampledTrajectory &waypoints, const Probing &probing);
 
-/// The quintic interpolation at the probes. The result's velocities and
-/// accelerations are the interpolant's own, so it can go straight into a
-/// TorqueChecker. Its times are the probes', which repeat at shared
-/// waypoints.
+/// The controller's interpolation at the probes. The result's
+/// velocities and accelerations are the interpolant's own, so it can go
+/// straight into a TorqueChecker. Its times are the probes', which
+/// repeat at shared waypoints. For straight lines the acceleration is
+/// zero inside each segment; the steps at the waypoints are not in it,
+/// and velocitySteps counts them.
+
 SampledTrajectory controllerMotion(const SampledTrajectory &waypoints,
                                    const Probes &probes);
+
+/// How many interior waypoints of a straight-line interpolation have
+/// a velocity step on some axis larger than `tolerance`, in rad/s.
+/// Zero for the other two, which are continuous in velocity.
+int velocitySteps(const SampledTrajectory &waypoints, double tolerance = 1e-9);
 
 /// The same waypoints, slower: times multiplied by `scale`, velocities
 /// divided by it, accelerations by its square. The quintic through the

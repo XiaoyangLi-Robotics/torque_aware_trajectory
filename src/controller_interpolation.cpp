@@ -4,16 +4,51 @@
 #include <cmath>
 #include <optional>
 #include <stdexcept>
+#include <string>
 
 namespace tat {
 namespace {
 
-/// The quintic joint_trajectory_controller fits between two waypoints,
-/// in its own form: coefficients of tau^0 .. tau^5, tau being the time
-/// since the segment started.
+/// The polynomial joint_trajectory_controller fits between two
+/// waypoints, in its own form: coefficients of tau^0 .. tau^5, tau being
+/// the time since the segment started. Its quintic by default; the
+/// cubic and the line fill the coefficients they have and leave the
+/// rest zero.
 struct Quintic {
-  double c[6];
+  double c[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
+  static Quintic line(double q0, double q1, double T) {
+    Quintic p;
+    p.c[0] = q0;
+    p.c[1] = (q1 - q0) / T;
+    return p;
+  }
+  static Quintic cubic(double q0, double v0, double q1, double v1, double T) {
+    Quintic p;
+    p.c[0] = q0;
+    p.c[1] = v0;
+    p.c[2] = (-3.0 * q0 + 3.0 * q1 - 2.0 * v0 * T - v1 * T) / (T * T);
+    p.c[3] = (2.0 * q0 - 2.0 * q1 + v0 * T + v1 * T) / (T * T * T);
+    return p;
+  }
+  static Quintic of(Interpolation kind, const SampledTrajectory &w, int s,
+                    int axis) {
+    const double T = w.times(s + 1) - w.times(s);
+    switch (kind) {
+      case Interpolation::kLinear:
+        return line(w.positions(s, axis), w.positions(s + 1, axis), T);
+      case Interpolation::kCubic:
+        return cubic(w.positions(s, axis), w.velocities(s, axis),
+                     w.positions(s + 1, axis), w.velocities(s + 1, axis), T);
+      case Interpolation::kQuintic:
+        break;
+    }
+    return Quintic(w.positions(s, axis), w.velocities(s, axis),
+                   w.accelerations(s, axis), w.positions(s + 1, axis),
+                   w.velocities(s + 1, axis), w.accelerations(s + 1, axis), T);
+  }
+
+  Quintic() = default;
   Quintic(double q0, double v0, double a0, double q1, double v1, double a1,
           double T) {
     const double T2 = T * T, T3 = T2 * T, T4 = T3 * T, T5 = T4 * T;
@@ -38,12 +73,26 @@ struct Quintic {
   }
 };
 
-void requireWaypoints(const SampledTrajectory &w) {
+Interpolation requireWaypoints(const SampledTrajectory &w) {
   const auto n = w.times.size();
   if (n < 2) throw std::invalid_argument("a controller needs at least two waypoints");
-  if (w.positions.rows() != n || w.velocities.rows() != n ||
-      w.accelerations.rows() != n)
-    throw std::invalid_argument("every waypoint needs position, velocity and acceleration");
+  if (w.positions.rows() != n)
+    throw std::invalid_argument("every waypoint needs a position");
+  const auto present = [n](const Eigen::MatrixXd &field, const char *what) {
+    if (field.rows() == 0) return false;
+    if (field.rows() != n)
+      throw std::invalid_argument(std::string("some waypoints carry ") + what +
+                                  " and others do not");
+    return true;
+  };
+  const bool velocities = present(w.velocities, "velocities");
+  const bool accelerations = present(w.accelerations, "accelerations");
+  if (accelerations && !velocities)
+    throw std::invalid_argument(
+        "accelerations without velocities: joint_trajectory_controller "
+        "interpolates position alone, position and velocity, or all three");
+  return accelerations ? Interpolation::kQuintic
+                       : (velocities ? Interpolation::kCubic : Interpolation::kLinear);
 }
 
 /// The torque at rest, at the probes that are over a limit, and only
@@ -78,8 +127,39 @@ std::optional<double> stretchThatWouldFit(const RobotModel &arm,
 
 }  // namespace
 
+Interpolation interpolationFor(const SampledTrajectory &waypoints) {
+  return requireWaypoints(waypoints);
+}
+
+const char *nameOf(Interpolation interpolation) {
+  switch (interpolation) {
+    case Interpolation::kLinear: return "linear";
+    case Interpolation::kCubic: return "cubic";
+    case Interpolation::kQuintic: return "quintic";
+  }
+  return "unknown";
+}
+
+int velocitySteps(const SampledTrajectory &w, double tolerance) {
+  if (requireWaypoints(w) != Interpolation::kLinear) return 0;
+  int steps = 0;
+  for (int s = 1; s + 1 < w.times.size(); ++s) {
+    const double before = w.times(s) - w.times(s - 1), after = w.times(s + 1) - w.times(s);
+    if (!(before > 0.0) || !(after > 0.0)) continue;
+    for (int axis = 0; axis < w.positions.cols(); ++axis) {
+      const double in = (w.positions(s, axis) - w.positions(s - 1, axis)) / before;
+      const double out = (w.positions(s + 1, axis) - w.positions(s, axis)) / after;
+      if (std::abs(out - in) > tolerance) {
+        ++steps;
+        break;
+      }
+    }
+  }
+  return steps;
+}
+
 Probes probesFor(const SampledTrajectory &w, const Probing &probing) {
-  requireWaypoints(w);
+  const Interpolation kind = requireWaypoints(w);
   if (probing.grid_step < 0.0) throw std::invalid_argument("grid_step must not be negative");
   const int dof = static_cast<int>(w.positions.cols());
   std::vector<double> times;
@@ -96,7 +176,7 @@ Probes probesFor(const SampledTrajectory &w, const Probing &probing) {
         if (t > a) inside.push_back(t);
       }
     }
-    if (probing.acceleration_extrema) {
+    if (probing.acceleration_extrema && kind == Interpolation::kQuintic) {
       for (int axis = 0; axis < dof; ++axis) {
         const Quintic p(w.positions(s, axis), w.velocities(s, axis),
                         w.accelerations(s, axis), w.positions(s + 1, axis),
@@ -137,7 +217,7 @@ Probes probesFor(const SampledTrajectory &w, const Probing &probing) {
 }
 
 SampledTrajectory controllerMotion(const SampledTrajectory &w, const Probes &probes) {
-  requireWaypoints(w);
+  const Interpolation kind = requireWaypoints(w);
   const int dof = static_cast<int>(w.positions.cols());
   const int n = probes.size();
   SampledTrajectory out;
@@ -158,10 +238,7 @@ SampledTrajectory controllerMotion(const SampledTrajectory &w, const Probes &pro
     if (s != cached) {
       polynomials.clear();
       for (int axis = 0; axis < dof; ++axis)
-        polynomials.emplace_back(w.positions(s, axis), w.velocities(s, axis),
-                                 w.accelerations(s, axis), w.positions(s + 1, axis),
-                                 w.velocities(s + 1, axis),
-                                 w.accelerations(s + 1, axis), T);
+        polynomials.push_back(Quintic::of(kind, w, s, axis));
       cached = s;
     }
     // Clamped to the segment, as the controller samples it.

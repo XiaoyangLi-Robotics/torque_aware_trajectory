@@ -58,8 +58,16 @@ ament_target_dependencies(derating_experiment PUBLIC
 # The acceleration-by-payload grid, the dense torque check and the
 # timing; see docs/grid_preregistration.md. The dense check calls
 # joint_trajectory_controller's own interpolation, so this is built only
-# where that package is installed -- the native setup, not the CI image.
-find_package(joint_trajectory_controller QUIET)
+# where that package is installed. CI installs it and sets
+# TAT_REQUIRE_CONTROLLER, so there a missing controller is an error and
+# not a skipped test.
+option(TAT_REQUIRE_CONTROLLER
+       "fail if joint_trajectory_controller is not installed" OFF)
+if(TAT_REQUIRE_CONTROLLER)
+  find_package(joint_trajectory_controller REQUIRED)
+else()
+  find_package(joint_trajectory_controller QUIET)
+endif()
 if(joint_trajectory_controller_FOUND)
   add_executable(followup_experiments src/followup_experiments.cpp)
   target_link_libraries(followup_experiments PRIVATE

@@ -25,7 +25,8 @@ bool certified
 # where its velocities and accelerations came from if so.
 string message
 
-# The trajectory as it arrived, judged on its own timing. False when it
+# The trajectory as it arrived, judged on its own timing: at its points,
+# and, when controller_judged below, between them. False when it
 # carried no timing -- a path is not a trajectory and has no torque.
 bool had_timing
 bool certified_as_given
@@ -34,6 +35,20 @@ float64 max_utilization_as_given
 # Reported separately because it is a different kind of answer: torque
 # depends on the whole configuration and the payload, speed does not.
 float64 max_velocity_fraction_as_given
+
+# What joint_trajectory_controller would execute from it, when the
+# node's controller_recheck parameter is on (the default) and it had
+# timing: the controller's interpolation between the points, picked from
+# what they carry -- "quintic" with velocities and accelerations,
+# "cubic" with velocities, "linear" with positions alone -- and probed
+# every 0.1 ms. certified_as_given above includes this verdict when it
+# was judged. A straight line through points that change slope is never
+# certified: its velocity steps.
+bool controller_judged
+string controller_interpolation
+bool certified_as_executed
+float64 max_utilization_as_executed
+float64 max_velocity_fraction_as_executed
 
 # The retiming, when one was asked for and the solver found one.
 bool retimed_available

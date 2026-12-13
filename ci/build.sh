@@ -13,5 +13,8 @@ cmake --build "$root/build" -j"$(nproc)" --target install
 
 echo "== ROS packages =="
 cd "$root/ros"
+# TAT_REQUIRE_CONTROLLER: fail the build, rather than skip the test,
+# if joint_trajectory_controller is missing -- the test that holds the
+# library's copy of its interpolation to its compiled code must run here.
 colcon build --event-handlers console_cohesion+ \
-  --cmake-args -DCMAKE_PREFIX_PATH="$root/install"
+  --cmake-args -DCMAKE_PREFIX_PATH="$root/install" -DTAT_REQUIRE_CONTROLLER=ON

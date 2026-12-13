@@ -271,6 +271,33 @@ tat::TorqueCertificate Certification::asGiven(
   return tat::TorqueChecker(modelFor(payload_kg)).check(trajectory);
 }
 
+Certification::Executed Certification::asExecuted(
+    const Eigen::VectorXd &times, const Eigen::MatrixXd &positions,
+    const Eigen::MatrixXd &velocities, const Eigen::MatrixXd &accelerations,
+    double payload_kg) const {
+  tat::SampledTrajectory waypoints;
+  waypoints.times = times;
+  waypoints.duration = times.size() > 0 ? times(times.size() - 1) : 0.0;
+  waypoints.positions = positions;
+  waypoints.velocities = velocities;
+  waypoints.accelerations = accelerations;
+  for (int row = 0; row + 1 < times.size(); ++row)
+    if (times(row + 1) < times(row))
+      throw std::invalid_argument("the points' times must not go backwards");
+
+  Executed executed;
+  executed.interpolation = tat::interpolationFor(waypoints);
+  executed.velocity_steps = tat::velocitySteps(waypoints);
+  // The same probing the controller recheck uses on a retiming.
+  const tat::Probes probes =
+      tat::probesFor(waypoints, tat::ControllerRecheck().stages.back());
+  const tat::SampledTrajectory motion = tat::controllerMotion(waypoints, probes);
+  executed.probes = probes.size();
+  executed.torque = tat::TorqueChecker(modelFor(payload_kg)).check(motion);
+  executed.max_velocity_fraction = maxVelocityFraction(motion.velocities);
+  return executed;
+}
+
 double Certification::maxVelocityFraction(
     const Eigen::MatrixXd &velocities) const {
   if (velocities.cols() != limits_.velocity.size())

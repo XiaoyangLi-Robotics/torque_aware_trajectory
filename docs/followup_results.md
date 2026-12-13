@@ -681,6 +681,19 @@ then the worst multiple.
   waypoint.
 * Other controllers, or `joint_trajectory_controller`'s other
   interpolation methods.
-* `certify_trajectory_node`, which judges other people's trajectories
-  at their waypoints. It is unchanged.
+
+### Afterwards: the service, and CI
+
+* **The certification service judges what the controller executes.**
+  `certify_trajectory_node` now judges a trajectory it is handed on the
+  controller's interpolation as well, with `controller_recheck` on, the
+  default. The interpolation follows what the points carry, as in the
+  controller: quintic, cubic or straight line. It is probed every
+  0.1 ms. The library's cubic and straight line are held to the
+  controller's compiled code in `test_controller_quintic`, as the
+  quintic is.
+* **CI runs that test.** CI and the Docker image install
+  `joint_trajectory_controller` 4.43.1, pinned in `ci/versions.env` and
+  checked after the install. The build fails if the controller is
+  missing, and `ci/test.sh` fails unless the test's three cases ran.
 

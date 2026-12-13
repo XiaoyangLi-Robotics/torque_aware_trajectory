@@ -49,11 +49,24 @@ depends on what went in, and the `message` field always says which:
   positions and the response says so, because the number depends on
   which interpolant was available -- a cubic spline through four points
   or more, a parabola through three, a straight line through two.
+  With `controller_recheck` on, the default, it is also judged on what
+  `joint_trajectory_controller` would execute from it. That is the
+  controller's interpolation between the points, which the controller
+  picks from what they carry: a quintic with velocities and
+  accelerations, a cubic with velocities, a straight line with
+  positions alone. It is probed every 0.1 ms. Nothing is
+  differentiated for this, because the controller does not
+  differentiate either. A straight line that bends at a point has a
+  velocity step there, so it is never certified. The move from the
+  arm's state to the first point is not judged.
 * **A path with no timing** -- every point at time zero -- has no
   torque, and nothing is judged. Saying so is more useful than
   inventing a timing and reporting on that.
 * **A retiming** is returned unless `retime` is false: the same path,
   timed so the torque limits hold, sampled at the configured period.
+  With `controller_recheck` on, it is slowed down further until the
+  controller's quintic between its samples holds them too, so the
+  samples can be further apart than the period.
 
 Two details worth knowing before reading a response:
 
@@ -132,7 +145,7 @@ not ours to relabel.
 
 ## What is tested, and what that leaves
 
-`colcon test` runs 33 cases over two suites.
+`colcon test` runs 38 cases over two suites.
 
 `test_certification` covers what the wrapper does on its own: reading
 parameters, refusing the URDF's 300 Nm placeholder, refusing to start
@@ -144,7 +157,11 @@ demo first ran: the request's scaling factors (half the velocity limit
 takes longer and never exceeds half of any axis's limit; half the
 acceleration likewise; neither ever relaxes a torque limit; a factor
 outside (0, 1] is taken as 1.0 with a warning), and the torque recheck
-(on by default here, off-switchable, never shortening anything).
+(on by default here, off-switchable, never shortening anything). And the
+controller recheck: on by default here, it certifies the swinging path
+at 7 kg between its waypoints; judged as executed, the waypoint-only
+timing of that path is over the limit and the checked one is inside;
+and the interpolation follows the fields the points carry.
 
 `test_adapter` loads the plugin through pluginlib under the name and
 base class MoveIt looks it up by, then puts an untimed three-waypoint

@@ -51,6 +51,12 @@ service and the adapter and how to configure them.
 | toppra (C++) | 0.6.11 | `ros-jazzy-toppra` |
 | coal | 3.0.3 | `ros-jazzy-coal` |
 | MoveIt 2 | 2.12.4 | `ros-jazzy-moveit-*` |
+| joint_trajectory_controller | 4.43.1 | `ros-jazzy-joint-trajectory-controller` |
+
+The last one is not part of the golden alignment. It is the controller
+whose interpolation the plugin certifies, pinned so that the test
+comparing the library's copy with its compiled code compares against
+a known release.
 
 `ci/versions.env` is the one place these are written down. The Docker
 image and CI install them and check what was installed. General hygiene
@@ -73,9 +79,10 @@ is one reason; two more are specific to this code:
 
 `ci/test.sh` runs all of them.
 
-`ctest` runs nine in the library, and `colcon test` another 35 cases
-in the wrapper package and 8 in the demo package, plus one more where
-`joint_trajectory_controller` is installed. Four of the library's check
+`ctest` runs nine in the library, and `colcon test` another 38 cases
+in the wrapper package and 11 in the demo package. Three of the demo's
+are built only where `joint_trajectory_controller` is installed, which
+CI and the Docker image now do. Four of the library's check
 one thing each against the prototype -- the spline fit, inverse
 dynamics, the time-rescaling loop, and the feasibility rules -- three
 check the pipeline, and two check the rechecks, which the prototype does
@@ -91,13 +98,16 @@ not have:
 | `collision` | 4800 recorded link-to-obstacle distances |
 | `feasibility` | the rules the 180 trials never reached: joint limits, self-collision, and the safety distance |
 | `torque_recheck` | off unless asked for; on 40 loaded trials it leaves none over the limit, never shortens a trajectory and leaves the ones already inside untouched; and it refuses, without iterating, a path that gravity alone overloads |
-| `controller_interpolation` | the controller's quintic meets every waypoint, the probes find its acceleration peaks, and stretching time scales it exactly; the controller recheck is off unless asked for, and on 40 loaded trials it leaves the motion between the waypoints inside the limits on a 0.02 ms scan, never shortens anything, and refuses what gravity alone overloads |
+| `controller_interpolation` | the controller's quintic meets every waypoint, the probes find its acceleration peaks, and stretching time scales it exactly; the cubic and the straight line it uses when waypoints carry less are chosen as it chooses them; the controller recheck is off unless asked for, and on 40 loaded trials it leaves the motion between the waypoints inside the limits on a 0.02 ms scan, never shortens anything, and refuses what gravity alone overloads |
 
-The demo package's `test_controller_quintic`, built only where
-`joint_trajectory_controller` is installed, checks the library's quintic
-against the controller's own compiled interpolation.
+The demo package's `test_controller_quintic` checks the library's
+quintic, cubic and straight line against the controller's own compiled
+interpolation. CI installs `joint_trajectory_controller` at the version
+in `ci/versions.env`, builds with `TAT_REQUIRE_CONTROLLER=ON` so that a
+missing controller fails the build instead of skipping the test, and
+`ci/test.sh` fails unless all three of its cases ran.
 
-That last one exists because the recorded trials are not a complete
+The `feasibility` test exists because the recorded trials are not a complete
 test. On all 180 of them the arm stayed inside its limits and never
 folded onto itself, so two of the four feasibility rules were ported
 from reading the prototype's source and never checked against its

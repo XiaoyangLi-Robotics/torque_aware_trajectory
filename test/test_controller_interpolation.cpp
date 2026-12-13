@@ -232,4 +232,49 @@ TEST(ControllerRecheck, RejectsNonsense) {
   EXPECT_THROW(tat::probesFor(w, tat::Probing{-1.0, false}), std::invalid_argument);
 }
 
+TEST(ControllerInterpolation, PicksWhatTheControllerPicksFromWhatTheWaypointsCarry) {
+  // Two segments on one axis: 0 -> 1 -> 1 over 1 s each.
+  tat::SampledTrajectory w;
+  w.times.resize(3);
+  w.times << 0.0, 1.0, 2.0;
+  w.duration = 2.0;
+  w.positions.resize(3, 1);
+  w.positions << 0.0, 1.0, 1.0;
+  EXPECT_EQ(tat::interpolationFor(w), tat::Interpolation::kLinear);
+  // The slope goes from 1 rad/s to 0 at the middle waypoint.
+  EXPECT_EQ(tat::velocitySteps(w), 1);
+  tat::Probes probes;
+  probes.times.resize(2);
+  probes.times << 0.5, 1.5;
+  probes.segments.resize(2);
+  probes.segments << 0, 1;
+  const auto line = tat::controllerMotion(w, probes);
+  EXPECT_DOUBLE_EQ(line.positions(0, 0), 0.5);
+  EXPECT_DOUBLE_EQ(line.velocities(0, 0), 1.0);
+  EXPECT_DOUBLE_EQ(line.velocities(1, 0), 0.0);
+  EXPECT_DOUBLE_EQ(line.accelerations(0, 0), 0.0);
+
+  // With velocities, zero at both ends of the first segment: the cubic
+  // 3 t^2 - 2 t^3, whose acceleration is 6 - 12 t.
+  w.velocities = Eigen::MatrixXd::Zero(3, 1);
+  EXPECT_EQ(tat::interpolationFor(w), tat::Interpolation::kCubic);
+  EXPECT_EQ(tat::velocitySteps(w), 0);
+  const auto cubic = tat::controllerMotion(w, probes);
+  EXPECT_NEAR(cubic.positions(0, 0), 0.5, 1e-15);
+  EXPECT_NEAR(cubic.velocities(0, 0), 1.5, 1e-15);
+  EXPECT_NEAR(cubic.accelerations(0, 0), 0.0, 1e-15);
+
+  w.accelerations = Eigen::MatrixXd::Zero(3, 1);
+  EXPECT_EQ(tat::interpolationFor(w), tat::Interpolation::kQuintic);
+
+  // Accelerations without velocities, or a field on only some
+  // waypoints, are not something the controller interpolates.
+  tat::SampledTrajectory odd = w;
+  odd.velocities.resize(0, 0);
+  EXPECT_THROW(tat::interpolationFor(odd), std::invalid_argument);
+  odd = w;
+  odd.velocities = Eigen::MatrixXd::Zero(2, 1);
+  EXPECT_THROW(tat::interpolationFor(odd), std::invalid_argument);
+}
+
 }  // namespace

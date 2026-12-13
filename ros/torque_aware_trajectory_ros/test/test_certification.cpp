@@ -349,6 +349,82 @@ Eigen::MatrixXd swingingPath() {
   return waypoints;
 }
 
+TEST(AsExecuted, JudgesTheControllersQuinticAndNotJustThePoints) {
+  // The waypoint-only retiming of the swinging path at 7 kg is inside
+  // the limits at its points and over between them; the retiming with
+  // the controller recheck is inside both. Judged as handed over, with
+  // the velocities and accelerations it carries.
+  auto parameters = realLimits();
+  parameters.emplace_back("payload_kg", 7.0);
+  auto waypoints_only = parameters;
+  waypoints_only.emplace_back("controller_recheck", false);
+  const Certification certification = certificationWith(parameters);
+  const Eigen::MatrixXd path = swingingPath();
+
+  const auto plain = certificationWith(waypoints_only).fromPath(path, 7.0);
+  ASSERT_TRUE(plain.certified()) << plain.reason;
+  const auto &w = plain.trajectory;
+  const auto at_points =
+      certification.asGiven(w.times, w.positions, w.velocities, w.accelerations, 7.0);
+  const auto between = certification.asExecuted(w.times, w.positions, w.velocities,
+                                                w.accelerations, 7.0);
+  EXPECT_EQ(between.interpolation, tat::Interpolation::kQuintic);
+  EXPECT_LE(at_points.max_utilization, 1.0);
+  EXPECT_GT(between.torque.max_utilization, 1.0);
+  EXPECT_FALSE(between.within(0.0));
+  EXPECT_GT(between.probes, w.times.size());
+
+  const auto checked = certification.fromPath(path, 7.0);
+  ASSERT_TRUE(checked.certified()) << checked.reason;
+  const auto &c = checked.trajectory;
+  const auto fixed = certification.asExecuted(c.times, c.positions, c.velocities,
+                                              c.accelerations, 7.0);
+  EXPECT_LE(fixed.torque.max_utilization, 1.0);
+  EXPECT_TRUE(fixed.within(0.0));
+  std::printf("  swinging path at 7 kg, as executed: %.4f of a limit from the "
+              "waypoint-only retiming, %.4f from the checked one\n",
+              between.torque.max_utilization, fixed.torque.max_utilization);
+}
+
+TEST(AsExecuted, InterpolatesWhatThePointsCarryAndNothingElse) {
+  const Certification certification = certificationWith(realLimits());
+  const auto retimed = certification.fromPath(swingingPath(), 0.0);
+  ASSERT_TRUE(retimed.parameterized) << retimed.reason;
+  const auto &w = retimed.trajectory;
+  const Eigen::MatrixXd none;
+
+  const auto cubic = certification.asExecuted(w.times, w.positions, w.velocities, none, 0.0);
+  EXPECT_EQ(cubic.interpolation, tat::Interpolation::kCubic);
+  EXPECT_EQ(cubic.velocity_steps, 0);
+
+  // Positions alone: straight lines, whose velocity steps at every point
+  // where the path bends. Never certified, whatever the probes say.
+  const auto line = certification.asExecuted(w.times, w.positions, none, none, 0.0);
+  EXPECT_EQ(line.interpolation, tat::Interpolation::kLinear);
+  EXPECT_GT(line.velocity_steps, 0);
+  EXPECT_FALSE(line.within(0.0));
+
+  EXPECT_THROW(certification.asExecuted(w.times, w.positions, none, w.accelerations, 0.0),
+               std::invalid_argument);
+}
+
+TEST(AsExecuted, AStraightLineThatDoesNotBendHasNoStep) {
+  // Two points, so one segment and no interior point to step at: the
+  // controller's line is the whole motion, at constant speed, and the
+  // unloaded arm holds it.
+  const Certification certification = certificationWith(realLimits());
+  Eigen::VectorXd times(2);
+  times << 0.0, 2.0;
+  Eigen::MatrixXd positions = Eigen::MatrixXd::Zero(2, 7);
+  positions(1, 0) = 0.5;
+  const Eigen::MatrixXd none;
+  const auto line = certification.asExecuted(times, positions, none, none, 0.0);
+  EXPECT_EQ(line.interpolation, tat::Interpolation::kLinear);
+  EXPECT_EQ(line.velocity_steps, 0);
+  EXPECT_NEAR(line.max_velocity_fraction, 0.25 / 1.71, 1e-12);
+  EXPECT_TRUE(line.within(0.0));
+}
+
 }  // namespace
 
 TEST(Scaling, HalfSpeedTakesLongerAndStaysUnderHalfTheVelocityLimit) {

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <rclcpp/node.hpp>
+#include <tat/controller_interpolation.hpp>
 #include <tat/robot_model.hpp>
 #include <tat/trajectory_certifier.hpp>
 
@@ -98,6 +99,10 @@ class Certification {
     /// it off, the zero this package reports is a zero at the
     /// waypoints only; see docs/followup_results.md for how far over
     /// the motion between them can be.
+    ///
+    /// The certification service reads it too: with it on, a trajectory
+    /// it is handed is also judged on what the controller would execute
+    /// from it (asExecuted), not only at its points.
     bool controller_recheck = true;
     int controller_recheck_max_iterations = 8;
 
@@ -166,6 +171,41 @@ class Certification {
                                  const Eigen::MatrixXd &velocities,
                                  const Eigen::MatrixXd &accelerations,
                                  double payload_kg) const;
+
+  /// What joint_trajectory_controller would execute from a timed
+  /// trajectory exactly as it was handed over: the interpolation it
+  /// picks from the fields the points carry -- quintic with velocity
+  /// and acceleration, cubic with velocity alone, a straight line with
+  /// position alone -- probed as the controller recheck probes, every
+  /// 0.1 ms. An empty `velocities` or `accelerations` means the points
+  /// did not carry that field; nothing is differentiated, because the
+  /// controller does not differentiate either. Throws for accelerations
+  /// without velocities, which the controller does not interpolate.
+  ///
+  /// Not judged: the stretch from wherever the arm is to the first
+  /// point, when the first point is not at time zero.
+  struct Executed {
+    tat::Interpolation interpolation = tat::Interpolation::kQuintic;
+    tat::TorqueCertificate torque;
+    /// Over the probes, as maxVelocityFraction.
+    double max_velocity_fraction = 0.0;
+    /// Interior points where a straight line changes slope. The
+    /// velocity steps there, so acceleration and torque are unbounded
+    /// and the motion cannot be certified, whatever the probes say.
+    int velocity_steps = 0;
+    int probes = 0;
+    /// Within every limit, allowing `tolerance` over.
+    bool within(double tolerance) const {
+      const double slack = 1.0 + tolerance;
+      return velocity_steps == 0 && torque.max_utilization <= slack &&
+             max_velocity_fraction <= slack;
+    }
+  };
+  Executed asExecuted(const Eigen::VectorXd &times,
+                      const Eigen::MatrixXd &positions,
+                      const Eigen::MatrixXd &velocities,
+                      const Eigen::MatrixXd &accelerations,
+                      double payload_kg) const;
 
   /// The largest speed in `velocities` as a fraction of that axis's
   /// limit. Torque is what this library is about, but a caller asking

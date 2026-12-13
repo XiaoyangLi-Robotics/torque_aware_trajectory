@@ -32,7 +32,8 @@ pinned_moveit=(
 )
 
 echo "== pinning pinocchio ${PINOCCHIO_VERSION}, coal ${COAL_VERSION}," \
-     "toppra ${TOPPRA_VERSION}, moveit ${MOVEIT_VERSION} =="
+     "toppra ${TOPPRA_VERSION}, moveit ${MOVEIT_VERSION}," \
+     "joint_trajectory_controller ${JOINT_TRAJECTORY_CONTROLLER_VERSION} =="
 {
   printf 'Package: ros-jazzy-pinocchio\nPin: version %s-*\nPin-Priority: 1001\n\n' "$PINOCCHIO_VERSION"
   printf 'Package: ros-jazzy-coal\nPin: version %s-*\nPin-Priority: 1001\n\n' "$COAL_VERSION"
@@ -40,6 +41,7 @@ echo "== pinning pinocchio ${PINOCCHIO_VERSION}, coal ${COAL_VERSION}," \
   for package in "${pinned_moveit[@]}"; do
     printf 'Package: %s\nPin: version %s-*\nPin-Priority: 1001\n\n' "$package" "$MOVEIT_VERSION"
   done
+  printf 'Package: ros-jazzy-joint-trajectory-controller\nPin: version %s-*\nPin-Priority: 1001\n\n' "$JOINT_TRAJECTORY_CONTROLLER_VERSION"
 } > /etc/apt/preferences.d/torque-aware-trajectory
 
 echo "== apt-get update =="
@@ -54,7 +56,8 @@ apt-get install -y --no-install-recommends \
   ros-jazzy-ament-cmake-gtest \
   ros-jazzy-rclcpp-components \
   ros-jazzy-pinocchio ros-jazzy-coal ros-jazzy-toppra \
-  "${pinned_moveit[@]}"
+  "${pinned_moveit[@]}" \
+  ros-jazzy-joint-trajectory-controller
 
 echo "== checking what apt actually installed =="
 status=0
@@ -72,6 +75,7 @@ check ros-jazzy-pinocchio "$PINOCCHIO_VERSION"
 check ros-jazzy-coal "$COAL_VERSION"
 check ros-jazzy-toppra "$TOPPRA_VERSION"
 for package in "${pinned_moveit[@]}"; do check "$package" "$MOVEIT_VERSION"; done
+check ros-jazzy-joint-trajectory-controller "$JOINT_TRAJECTORY_CONTROLLER_VERSION"
 
 if [[ $status -ne 0 ]]; then
   cat >&2 <<'MSG'

@@ -69,6 +69,8 @@ The fix is the ROS snapshot repository, which keeps dated copies of
 packages.ros.org. Its 2026-11-16 snapshot,
 `http://snapshots.ros.org/jazzy/2026-11-16/ubuntu`, lists exactly the
 pinned build of all four. Its package index was read to check that.
+`joint_trajectory_controller`, pinned since, has not been checked
+against that snapshot.
 Building the image against it has not been tried. Point apt at that
 snapshot instead of packages.ros.org, following ROS's instructions for
 the snapshot repository, which is signed with its own key, and the pins

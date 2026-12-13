@@ -181,6 +181,65 @@ class CertifyTrajectoryNode {
         const bool within_speed =
             response.max_velocity_fraction_as_given <= slack;
         response.certified_as_given = within_torque && within_speed;
+        std::string executed_message;
+        if (certification_.parameters().controller_recheck) {
+          // The fields as the message carries them: the controller
+          // interpolates what it is sent, and differentiates nothing.
+          const Eigen::MatrixXd sent_velocities =
+              given_velocities.size() == 0
+                  ? Eigen::MatrixXd()
+                  : certification_.reorder(request.trajectory.joint_names,
+                                           given_velocities);
+          const Eigen::MatrixXd sent_accelerations =
+              given_accelerations.size() == 0
+                  ? Eigen::MatrixXd()
+                  : certification_.reorder(request.trajectory.joint_names,
+                                           given_accelerations);
+          response.controller_judged = true;
+          try {
+            const auto executed = certification_.asExecuted(
+                times, positions, sent_velocities, sent_accelerations,
+                payload);
+            response.controller_interpolation =
+                tat::nameOf(executed.interpolation);
+            response.max_utilization_as_executed =
+                executed.torque.max_utilization;
+            response.max_velocity_fraction_as_executed =
+                executed.max_velocity_fraction;
+            response.certified_as_executed =
+                executed.within(certification_.parameters().tolerance);
+            executed_message =
+                "; as joint_trajectory_controller would execute it (" +
+                response.controller_interpolation + ", " +
+                std::to_string(executed.probes) +
+                " probes): torque peaks at " +
+                std::to_string(executed.torque.max_utilization) +
+                " of limit and speed at " +
+                std::to_string(executed.max_velocity_fraction) +
+                " of limit";
+            if (executed.velocity_steps > 0)
+              executed_message +=
+                  ", and the velocity steps at " +
+                  std::to_string(executed.velocity_steps) +
+                  " points, so acceleration is unbounded there: send "
+                  "velocities and accelerations, or ask for a retiming";
+            executed_message += response.certified_as_executed
+                                    ? ", so within limits"
+                                    : ", so not certified";
+            if (times(0) > 0.0)
+              executed_message +=
+                  " (the move from the arm's state to the first point is "
+                  "not judged)";
+          } catch (const std::exception &error) {
+            response.certified_as_executed = false;
+            executed_message =
+                std::string("; could not judge what the controller would "
+                            "execute: ") +
+                error.what();
+          }
+          response.certified_as_given =
+              response.certified_as_given && response.certified_as_executed;
+        }
         response.peak_torque_nm = toStdVector(certificate.peak_torque);
         response.peak_utilization = toStdVector(certificate.peak_utilization);
         message = "judged on its own timing (" + derivative_source +
@@ -189,14 +248,15 @@ class CertifyTrajectoryNode {
                   " of limit and speed at " +
                   std::to_string(response.max_velocity_fraction_as_given) +
                   " of limit, so " +
-                  (response.certified_as_given
+                  (within_torque && within_speed
                        ? "within limits"
                        : std::string("over the ") +
                              (within_torque ? "velocity"
                                             : (within_speed ? "torque"
                                                             : "torque and "
                                                               "velocity")) +
-                             " limits");
+                             " limits") +
+                  " at its points" + executed_message;
       } catch (const std::exception &error) {
         // Judging the timing it came with and offering a timing that
         // works are two separate services. Failing at the first is
