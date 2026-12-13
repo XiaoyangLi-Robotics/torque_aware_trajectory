@@ -23,6 +23,9 @@ import common  # noqa: E402
 def setup(context, *args, **kwargs):
     mode = LaunchConfiguration("mode").perform(context)
     queries = "queries.yaml" if mode == "tune" else "test_queries.yaml"
+    # Exploratory, not pre-registered: lets mode:=test time a different
+    # query file, e.g. the tuning set replanned, with the frozen factors.
+    queries = LaunchConfiguration("queries").perform(context) or queries
     parameters = {
         "robot_description": common.robot_description(),
         "robot_description_semantic": common.robot_description_semantic(),
@@ -59,6 +62,7 @@ def generate_launch_description():
             DeclareLaunchArgument("output_dir", default_value="/tmp/torque_aware_derating"),
             DeclareLaunchArgument("coefficients_yaml", default_value=""),
             DeclareLaunchArgument("run_tag", default_value="run"),
+            DeclareLaunchArgument("queries", default_value=""),
             DeclareLaunchArgument("ompl_seed", default_value="20261212"),
             OpaqueFunction(function=setup),
         ]
