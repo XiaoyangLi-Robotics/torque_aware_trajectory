@@ -7,8 +7,12 @@ held-out test queries. The tool is `ros/torque_aware_demo/src/followup_experimen
 its per-run CSVs and the full tables are in
 `ros/torque_aware_demo/results/followup/`. The grid was pre-registered
 in [grid_preregistration.md](grid_preregistration.md), committed on its
-own (`9c52608`) before any code for it existed. Each run is five
-repetitions of the same work; every run planned 60 of 60 queries.
+own (`9c52608`) before any code for it existed. There are five runs of
+the same work, and every run planned 60 of 60 queries. Sections 1 and 3
+use `run_1..5.csv`. Section 2 uses the Release-build runs, whose dense
+and grid results also hold: the plugin is 0 over at 20 ms in every cell,
+E1 to E3 hold, and the plugin is over under (b) at 7 kg on 49 to 53 of
+60 per run, worst 1.311x to 1.498x.
 
 ## 1. Dense torque check, 60 rad/s^2
 
@@ -106,23 +110,36 @@ alone, with planning excluded. It was measured with
 at 60 rad/s^2. Each run has 60 calls per row. P95 is the nearest-rank
 value.
 
+**These five runs come from a Release build of every package**, run
+separately into `results/followup/release_build/`. In the build behind
+`run_1..5.csv`, the ROS packages had no build type. The core library,
+which does the certification, was `-O3` there, since its CMakeLists
+defaults to Release, but the plugin wrapper and the demo had no
+optimization flags. MoveIt's TOTG comes from the apt packages, which
+are optimized. The default-build timings are in `summary.md`, and they
+are close to these: plugin medians 44.1 to 48.3 ms, TOTG 0.80 to
+0.95 ms.
+
 | run | method | median (ms) | P95 (ms) | max (ms) |
 | --- | --- | --- | --- | --- |
-| 1 | TOTG | 0.89 | 2.87 | 5.89 |
-| 1 | plugin, 0 kg | 46.68 | 50.77 | 52.54 |
-| 1 | plugin, 7 kg | 47.37 | 55.45 | 58.20 |
-| 2 | TOTG | 0.81 | 3.37 | 11.70 |
-| 2 | plugin, 0 kg | 44.08 | 51.42 | 52.39 |
-| 2 | plugin, 7 kg | 48.25 | 55.79 | 60.91 |
-| 3 | TOTG | 0.95 | 2.48 | 4.98 |
-| 3 | plugin, 0 kg | 46.37 | 52.26 | 54.34 |
-| 3 | plugin, 7 kg | 47.60 | 53.54 | 54.65 |
-| 4 | TOTG | 0.92 | 2.05 | 2.29 |
-| 4 | plugin, 0 kg | 46.77 | 52.11 | 58.56 |
-| 4 | plugin, 7 kg | 47.79 | 53.09 | 57.66 |
-| 5 | TOTG | 0.80 | 3.40 | 4.99 |
-| 5 | plugin, 0 kg | 48.20 | 53.02 | 57.83 |
-| 5 | plugin, 7 kg | 47.07 | 54.68 | 59.61 |
+| 1 | TOTG | 0.95 | 3.06 | 3.67 |
+| 1 | plugin, 0 kg | 43.77 | 53.09 | 54.38 |
+| 1 | plugin, 7 kg | 45.17 | 54.93 | 57.86 |
+| 2 | TOTG | 0.91 | 3.05 | 5.41 |
+| 2 | plugin, 0 kg | 48.98 | 54.28 | 57.92 |
+| 2 | plugin, 7 kg | 50.17 | 55.61 | 56.87 |
+| 3 | TOTG | 1.06 | 3.36 | 5.77 |
+| 3 | plugin, 0 kg | 49.56 | 53.85 | 58.12 |
+| 3 | plugin, 7 kg | 50.70 | 58.83 | 60.14 |
+| 4 | TOTG | 0.89 | 2.49 | 3.27 |
+| 4 | plugin, 0 kg | 47.63 | 54.63 | 56.66 |
+| 4 | plugin, 7 kg | 49.27 | 55.66 | 57.22 |
+| 5 | TOTG | 1.03 | 2.72 | 3.88 |
+| 5 | plugin, 0 kg | 45.15 | 51.97 | 54.78 |
+| 5 | plugin, 7 kg | 46.35 | 52.56 | 54.74 |
+
+The plugin takes about 50 times as long as TOTG, and never more than
+61 ms per trajectory in either build.
 
 **Environment:**
 
@@ -130,7 +147,7 @@ value.
   6.18.58.1-microsoft-standard-WSL2, Ubuntu 24.04.5, 16 logical CPUs
   visible. It is a laptop with Windows running alongside, which is not
   a quiet benchmark machine.
-* **Build:** release build of the library and the plugin.
+* **Build:** the Release build for the table above. See the note before the table for the default build.
 * **Threading:**
   * The calls run one after another on the process's main thread.
   * Neither the executable nor the plugin library links OpenMP or TBB,
