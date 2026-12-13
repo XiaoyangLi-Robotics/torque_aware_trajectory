@@ -629,7 +629,7 @@ The per-run tables are in `results/probing/summary.md`.
   A at 7 kg.
 * **A is never over, worst 0.9992x**, and is the simplest.
 
-Your rule was "B if it is 0 and faster, otherwise A", so the
+The rule fixed before the comparison was "B if it is 0 and faster, otherwise A", so the
 **default is A**. All four give the same stretch.
 
 The library's quintic matches the controller's code to 4.4e-5 rad/s^2
