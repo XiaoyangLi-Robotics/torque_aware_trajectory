@@ -11,7 +11,7 @@
     which does not depend on ROS; this package only moves messages in
     and out of it.
   </description>
-  <maintainer email="282325046+m18121435968-collab@users.noreply.github.com">Xiaoyang Li</maintainer>
+  <maintainer email="282325046+XiaoyangLi-Robotics@users.noreply.github.com">Xiaoyang Li</maintainer>
   <license>BSD-3-Clause</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>

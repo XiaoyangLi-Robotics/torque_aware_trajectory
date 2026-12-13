@@ -12,7 +12,7 @@
     ros2_control mock hardware. Nothing here is needed to use the
     library or the wrapper; it exists to show the difference.
   </description>
-  <maintainer email="282325046+m18121435968-collab@users.noreply.github.com">Xiaoyang Li</maintainer>
+  <maintainer email="282325046+XiaoyangLi-Robotics@users.noreply.github.com">Xiaoyang Li</maintainer>
   <license>BSD-3-Clause</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
