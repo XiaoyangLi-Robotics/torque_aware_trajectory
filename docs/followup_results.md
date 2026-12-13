@@ -104,17 +104,18 @@ gets worse under the dense checks as well: up to 5.339x at 7 kg.
 
 ### Status of a fix
 
-*As of 2026-12-13.* **Not fixed in the plugin yet.** The plugin is
-unchanged, and so are the numbers published for it, which are checks at
-its 20 ms waypoints. Step 1, the diagnosis, is done; see
-[section 4](#4-diagnosis-which-output-the-controller-can-follow). It
-points to keeping the 20 ms quintic waypoints and adding a recheck that
-runs on the controller's own interpolation every 0.1 ms. Next:
+*As of 2026-12-13.*
 
-1. **The default.** Make the plugin certify the motion the controller
-   executes.
-2. **Rerun the derating comparison** with every method checked under
-   (b).
+* **Done (step 2):** by default, the plugin now certifies the motion
+  `joint_trajectory_controller` executes from its waypoints, and not
+  just the waypoints. See
+  [section 5](#5-the-plugin-certifies-what-the-controller-executes).
+  End to end, on the test set, it is over the limit on 0 queries
+  under the controller's interpolation at both payloads.
+* **Unchanged:** the tables above and the README's numbers come from
+  the plugin before that change.
+* **Next (step 3):** rerun the derating comparison, with every method
+  checked under (b).
 
 ## 2. Computation time
 
@@ -560,4 +561,126 @@ at a 0.1 ms step that stretches the whole trajectory when it is over.
 * Controllers other than `joint_trajectory_controller` 4.43.1 with its
   default spline interpolation.
 * A check finer than 0.02 ms.
+
+## 5. The plugin certifies what the controller executes
+
+This is step 2 of the fix. The core library has a new
+`tat::ControllerRecheck`, in `include/tat/controller_interpolation.hpp`.
+It takes the timed waypoints and runs these steps:
+
+1. It evaluates the quintic `joint_trajectory_controller` fits between
+   every two waypoints, using the library's own copy of that quintic.
+   The library does not depend on ros2_controllers.
+2. It probes the quintic.
+3. Where any probe is over a limit, it stretches the whole trajectory
+   by the factor that tau(s) = g + (tau - g) / s^2 gives, on the same
+   waypoints: times times s, velocities over s, accelerations over s^2.
+4. It repeats until the probes are inside.
+
+`TrajectoryCertifier` runs it after the waypoint recheck. It is **off by
+default in the library**, so the alignment tests against the prototype
+are untouched. The ROS wrapper turns it **on**, with the parameter
+`controller_recheck`. The adapter now refuses a trajectory whose
+interpolated motion is still over a limit, and it logs the stretch it
+applied.
+
+### How to probe
+
+Four strategies were compared on the 60 test queries, five runs, on
+the shipped 20 ms output at 0 and 7 kg. Each was the library recheck,
+timed alone. The result of each was judged through
+`joint_trajectory_controller`'s own compiled interpolation, every 1,
+0.1 and 0.02 ms.
+
+* **A:** probe every 0.1 ms.
+* **B:** probe every 1 ms, plus each axis's acceleration extrema in each
+  segment, from the roots of the quintic's jerk, which is quadratic,
+  plus both ends of every segment.
+* **C:** probe every 1 ms until inside, then every 0.1 ms until inside.
+* **D:** run B until inside, then every 0.1 ms until inside.
+
+"Stretch" is the duration over the shipped output's. The times are
+the recheck's own, in milliseconds, on top of the plugin's solve.
+
+| payload | strategy | over at 0.02 ms | worst at 0.02 ms | median stretch | mean stretch | recheck median ms | recheck P95 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 kg | A: every 0.1 ms | 0 to 0 | 0.9986x | 1.000 to 1.000 | 1.006 to 1.013 | 10.9 to 12.5 | 23.7 to 29.1 |
+| 0 kg | B: 1 ms + acceleration extrema | 0 to 0 | 0.9995x | 1.000 to 1.000 | 1.006 to 1.013 | 1.8 to 2.1 | 4.1 to 5.0 |
+| 0 kg | C: 1 ms, then 0.1 ms | 0 to 0 | 0.9999x | 1.000 to 1.000 | 1.006 to 1.013 | 10.2 to 12.1 | 18.0 to 23.2 |
+| 0 kg | D: B, then 0.1 ms | 0 to 0 | 0.9995x | 1.000 to 1.000 | 1.006 to 1.013 | 9.9 to 11.4 | 20.4 to 23.3 |
+| 7 kg | A: every 0.1 ms | 0 to 0 | 0.9992x | 1.042 to 1.052 | 1.046 to 1.057 | 15.8 to 18.5 | 35.1 to 40.1 |
+| 7 kg | B: 1 ms + acceleration extrema | 0 to 2 | 1.0015x | 1.042 to 1.052 | 1.046 to 1.057 | 2.8 to 3.0 | 5.9 to 6.8 |
+| 7 kg | C: 1 ms, then 0.1 ms | 0 to 0 | 1.0000x | 1.042 to 1.052 | 1.046 to 1.057 | 11.4 to 13.1 | 22.6 to 29.0 |
+| 7 kg | D: B, then 0.1 ms | 0 to 0 | 0.9993x | 1.042 to 1.052 | 1.046 to 1.057 | 11.4 to 13.7 | 22.6 to 27.7 |
+
+The per-run tables are in `results/probing/summary.md`.
+
+**Which strategy:**
+
+* **B is about six times cheaper, but not 0.** It is over on up to 2 of
+  60 at 7 kg on the 0.02 ms check, worst 1.0015x. An acceleration peak
+  is not quite a torque peak, because torque also depends on velocity
+  and configuration. The library test caught the same thing on 2 of
+  the 36 golden loaded trials.
+* **C is never over, but has no headroom.** Its worst is 0.99999 of a
+  limit, because its second stage stretches only when it finds
+  something over, so it adds no margin.
+* **D is never over, worst 0.9995x**, and is about a quarter faster than
+  A at 7 kg.
+* **A is never over, worst 0.9992x**, and is the simplest.
+
+Your rule was "B if it is 0 and faster, otherwise A", so the
+**default is A**. All four give the same stretch.
+
+The library's quintic matches the controller's code to 4.4e-5 rad/s^2
+on every query of every run, and to 1.2e-6 in worst utilization. In
+the demo package's test, on random waypoints at whole nanoseconds, it
+matches to 4.8e-8 rad/s^2.
+
+### End to end
+
+The plugin was run through the MoveIt adapter, as shipped after the
+change, Release build, five runs: `results/followup/controller_recheck/`.
+Each cell below is the number of queries over the limit, out of 60,
+then the worst multiple.
+
+| run | payload | 20 ms waypoints | 1 ms, controller quintic (b) | plugin / TOTG, median |
+| --- | --- | --- | --- | --- |
+| 1 | 0 kg | 0, 0.9911x | **0, 0.9986x** | 1.042 |
+| 1 | 7 kg | 0, 0.9979x | **0, 0.9991x** | 1.143 |
+| 2 | 0 kg | 0, 0.9622x | **0, 0.9986x** | 1.051 |
+| 2 | 7 kg | 0, 0.9979x | **0, 0.9992x** | 1.140 |
+| 3 | 0 kg | 0, 0.9686x | **0, 0.9986x** | 1.041 |
+| 3 | 7 kg | 0, 0.9979x | **0, 0.9991x** | 1.144 |
+| 4 | 0 kg | 0, 0.9528x | **0, 0.9986x** | 1.049 |
+| 4 | 7 kg | 0, 0.9979x | **0, 0.9989x** | 1.146 |
+| 5 | 0 kg | 0, 0.9638x | **0, 0.9986x** | 1.047 |
+| 5 | 7 kg | 0, 0.9984x | **0, 0.9991x** | 1.125 |
+
+* **Before the change** (section 1): 51 to 55 of 60 were over under (b)
+  at 7 kg, and 13 to 20 of 60 at 0 kg.
+* **The price, in duration:** the median plugin/TOTG ratio at
+  60 rad/s^2 went from 1.074 to 1.088 to 1.125 to 1.146 at 7 kg, and
+  from 1.029 to 1.038 to 1.041 to 1.051 at 0 kg.
+* **No plan refused:** none of the 3,600 plugin plans in these runs was
+  refused.
+* **The price, in computation:** `adapt()` now takes a median of 55 to
+  60 ms at 0 kg and 65 to 71 ms at 7 kg; P95 72 to 96 ms, max 145 ms.
+  Section 2's figures before the change were 44 to 50 ms.
+* **The library's cubic, interpolation (a), still goes over.** That
+  is the library's construction, not what the controller runs, and
+  the stretched waypoints are spaced more widely than 20 ms.
+* **The grid, rerun with the change:** E1 to E3 still hold, and the
+  plugin is 0 over at 20 ms in every cell. The per-cell plugin ratios
+  are in that directory's `summary.md`.
+
+**Not covered:**
+
+* A real controller run.
+* The first segment, when the measured state differs from the first
+  waypoint.
+* Other controllers, or `joint_trajectory_controller`'s other
+  interpolation methods.
+* `certify_trajectory_node`, which judges other people's trajectories
+  at their waypoints. It is unchanged.
 
