@@ -1,6 +1,9 @@
 """The grid, the dense torque check and the timing on the held-out test
 queries (see docs/grid_preregistration.md); with tool:=interpolation_diagnosis,
-the comparison of output variants under the controller's interpolation.
+the comparison of output variants under the controller's interpolation;
+with tool:=probing_comparison, how the controller recheck should probe;
+with tool:=overhead_decomposition, where the plugin's duration over
+TOTG comes from, factor by factor.
 
     ros2 launch torque_aware_demo followup.launch.py run_tag:=run_1 output_dir:=/tmp/f
 

@@ -112,10 +112,13 @@ gets worse under the dense checks as well: up to 5.339x at 7 kg.
   [section 5](#5-the-plugin-certifies-what-the-controller-executes).
   End to end, on the test set, it is over the limit on 0 queries
   under the controller's interpolation at both payloads.
-* **Unchanged:** the tables above and the README's numbers come from
-  the plugin before that change.
-* **Next (step 3):** rerun the derating comparison, with every method
-  checked under (b).
+* **Done (step 3):** the derating comparison, rerun with every method
+  checked under (b) and the factors tuned again under it: H1 to H3
+  hold. See [derating_controller_results.md](derating_controller_results.md).
+* **Done (step 4):** where the floor in section 3 comes from. See
+  [section 6](#6-where-the-floor-comes-from).
+* **Unchanged:** the tables above in sections 1 to 3 come from the
+  plugin before that change. The README now shows numbers under (b).
 
 ## 2. Computation time
 
@@ -209,6 +212,8 @@ to 4.61x (60 rad/s^2, 7 kg).
   causes are TOTG's 0.1 rad corner blending and the plugin's TOPP-RA
   discretization; I have not separated them. The torque cost on top of
   that floor is at most about 5 % (1.083 against 1.034).
+  [Section 6](#6-where-the-floor-comes-from) splits it: about 2 points
+  are the rescaling loop and about 1 is TOPP-RA's own answer.
 * **E3 holds only within its tolerance.** At 0 kg the ratio dips from
   1.038 to 1.035 between 20 and 40 rad/s^2. That is within the
   pre-registered 0.005, so it does not count against E3.
@@ -696,4 +701,74 @@ then the worst multiple.
   `joint_trajectory_controller` 4.43.1, pinned in `ci/versions.env` and
   checked after the install. The build fails if the controller is
   missing, and `ci/test.sh` fails unless the test's three cases ran.
+
+## 6. Where the floor comes from
+
+*Step 4 of the fix.* Section 3 found a floor of about 3.4 % in the
+plugin's duration over TOTG's, where torque does not bind. The question
+was whether that floor is the time-rescaling loop ported from the
+prototype.
+
+**Where the 2.8 % comes from.** The loop's median slowdown is 2.8 %:
+the median `time_scale` over the prototype's 180 recorded trials is
+1.0278 (`test/golden/trajectories`). By condition it is 1.0336
+(baseline), 1.0325 (constrained, empty) and 1.0102 (constrained,
+payload).
+
+**How the floor was split.** `overhead_decomposition` takes each test
+query and times it with TOTG and with the plugin, at the grid's four
+acceleration limits, at 0 and 7 kg. On the same path, it splits the
+plugin's duration over TOTG's into the factors the certifier applies in
+turn:
+
+* **TOPP-RA / TOTG:** TOPP-RA's own answer, against TOTG's;
+* **rescaling loop:** the loop for velocity and acceleration at the
+  samples;
+* **torque recheck:** the waypoint torque recheck;
+* **controller recheck:** the stretch for the controller's
+  interpolation.
+
+Their product is the plugin over TOTG. The setup: five runs, Release
+build, the plugin as shipped, with both rechecks on. The final
+durations equal the adapter's to 0 s, and nothing was refused. Data and
+per-run tables: `results/followup/overhead/`.
+
+Each cell is the range across the five runs of that run's median:
+
+| payload | a (rad/s^2) | TOPP-RA / TOTG | rescaling loop | torque recheck | controller recheck | plugin / TOTG |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 kg | 10 | 1.0096 to 1.0133 | 1.0197 to 1.0228 | 1.0000 | 1.0000 | 1.0331 to 1.0379 |
+| 0 kg | 20 | 1.0106 to 1.0139 | 1.0209 to 1.0234 | 1.0000 | 1.0000 | 1.0345 to 1.0404 |
+| 0 kg | 40 | 1.0112 to 1.0145 | 1.0199 to 1.0256 | 1.0000 | 1.0000 | 1.0355 to 1.0376 |
+| 0 kg | 60 | 1.0122 to 1.0158 | 1.0168 to 1.0233 | 1.0000 | 1.0000 | 1.0389 to 1.0479 |
+| 7 kg | 10 | 1.0096 to 1.0145 | 1.0198 to 1.0233 | 1.0000 | 1.0000 | 1.0339 to 1.0401 |
+| 7 kg | 20 | 1.0148 to 1.0243 | 1.0194 to 1.0231 | 1.0000 | 1.0000 | 1.0551 to 1.0622 |
+| 7 kg | 40 | 1.0349 to 1.0572 | 1.0105 to 1.0149 | 1.0000 | 1.0271 to 1.0388 | 1.0932 to 1.1322 |
+| 7 kg | 60 | 1.0534 to 1.0826 | 1.0015 to 1.0047 | 1.0000 | 1.0461 to 1.0557 | 1.1314 to 1.1525 |
+
+Pooled over every run and acceleration at 0 kg, where torque does not
+bind (n = 1200), the medians are:
+
+* TOPP-RA / TOTG: **1.0124**;
+* rescaling loop: **1.0212**;
+* both rechecks: 1.0000;
+* plugin / TOTG: 1.0382.
+
+The rescaling loop is 62 % of the mean log ratio, and its median
+per-query share is 0.70.
+
+**The answer: mostly, but not entirely, and not 2.8 %.**
+
+* **The loop is the larger part of the floor.** It costs a median 2.1 %
+  on these paths, against 2.8 % over the prototype's trials.
+* **The rest is TOPP-RA's own answer.** It is a median 1.2 % longer than
+  TOTG's on the same path, although it is the shorter of the two on
+  417 of the 1,200. Whether that is TOTG's 0.1 rad corner blending,
+  TOPP-RA's discretization, or the spline fit is not separated here.
+* **Neither recheck moves the floor.** Both have a median of exactly
+  1.0000 at 0 kg.
+* **At 7 kg the picture changes.** As torque starts to bind, the loop
+  shrinks to 1.0015 to 1.0047 at 60 rad/s^2, and the controller recheck
+  grows to 1.046 to 1.056: most of the 7 kg cost is now the stretch for
+  the motion between the waypoints.
 
