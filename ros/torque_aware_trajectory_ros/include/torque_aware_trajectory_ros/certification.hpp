@@ -89,6 +89,18 @@ class Certification {
     bool torque_recheck = true;
     int torque_recheck_max_iterations = 8;
 
+    /// Then certify the motion joint_trajectory_controller will execute
+    /// from the returned waypoints -- the quintic it fits between them,
+    /// probed every 0.1 ms (tat::ControllerRecheck) -- and slow the whole
+    /// trajectory down until that is inside the limits as well.
+    ///
+    /// On here, off in the library, for the same reason as above. With
+    /// it off, the zero this package reports is a zero at the
+    /// waypoints only; see docs/followup_results.md for how far over
+    /// the motion between them can be.
+    bool controller_recheck = true;
+    int controller_recheck_max_iterations = 8;
+
     /// Declares every parameter above on the node and reads it back.
     /// Throws if the limits are missing or are the URDF's placeholder.
     static Parameters declare(const rclcpp::Node::SharedPtr &node,

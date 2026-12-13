@@ -81,11 +81,21 @@ if(joint_trajectory_controller_FOUND)
   ament_target_dependencies(interpolation_diagnosis PUBLIC
     rclcpp moveit_core moveit_ros_planning pluginlib
     joint_trajectory_controller)
-  install(TARGETS followup_experiments interpolation_diagnosis
+  # How the plugin's controller recheck should probe; see
+  # docs/followup_results.md.
+  add_executable(probing_comparison src/probing_comparison.cpp)
+  target_link_libraries(probing_comparison PRIVATE
+    torque_aware_demo_scene
+    torque_aware_trajectory_ros::torque_aware_certification
+    ${OMPL_LIBRARIES})
+  target_include_directories(probing_comparison PRIVATE ${OMPL_INCLUDE_DIRS})
+  ament_target_dependencies(probing_comparison PUBLIC
+    rclcpp moveit_core moveit_ros_planning joint_trajectory_controller)
+  install(TARGETS followup_experiments interpolation_diagnosis probing_comparison
           DESTINATION lib/${PROJECT_NAME})
 else()
   message(STATUS "joint_trajectory_controller not found: "
-                 "followup_experiments and interpolation_diagnosis are not built")
+                 "followup_experiments, interpolation_diagnosis and probing_comparison are not built")
 endif()
 
 add_executable(run_demo src/run_demo.cpp)
@@ -118,6 +128,15 @@ if(BUILD_TESTING)
   target_compile_definitions(test_demo_inputs PRIVATE
     TAT_DEMO_GENERATED="${TAT_GENERATED}"
     TAT_DEMO_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
+  # The library's copy of the controller's interpolation, against the
+  # controller's own code -- only where that code is installed.
+  if(joint_trajectory_controller_FOUND)
+    ament_add_gtest(test_controller_quintic test/test_controller_quintic.cpp)
+    target_link_libraries(test_controller_quintic
+      torque_aware_trajectory_ros::torque_aware_certification)
+    ament_target_dependencies(test_controller_quintic
+      rclcpp joint_trajectory_controller)
+  endif()
 endif()
 
 ament_export_targets(${PROJECT_NAME}Targets HAS_LIBRARY_TARGET)

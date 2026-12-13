@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "tat/collision_checker.hpp"
+#include "tat/controller_interpolation.hpp"
 #include "tat/time_parameterizer.hpp"
 #include "tat/torque_checker.hpp"
 
@@ -36,6 +37,12 @@ struct Certificate {
   /// on the path. The trajectory is not certified in that case and the
   /// reason says which axis.
   bool torque_limited_by_gravity = false;
+  /// The controller recheck, when it ran: how much it stretched the
+  /// trajectory and what it found on its last probes. Its own copy of
+  /// the trajectory is left empty; the result is `trajectory` above.
+  std::optional<ControllerRecheck::Result> controller;
+  /// The duration before the controller recheck lengthened it.
+  double duration_before_controller_recheck = 0.0;
   /// Absent when no collision checker was supplied.
   std::optional<CollisionChecker::TrajectoryCheck> collision;
 
@@ -46,6 +53,7 @@ struct Certificate {
     if (!parameterized || torque.empty()) return false;
     for (const auto &result : torque)
       if (!result.certified) return false;
+    if (controller && !controller->certified()) return false;
     return !collision.has_value() || collision->feasible;
   }
 };
@@ -105,6 +113,25 @@ class TrajectoryCertifier {
       double margin = 1.001;
     };
     TorqueRecheck torque_recheck;
+
+    /// Then check the motion a controller would actually execute from
+    /// the returned waypoints -- the quintic joint_trajectory_controller
+    /// fits between them -- and stretch the whole trajectory until that
+    /// is inside every arm's limits too. See ControllerRecheck.
+    ///
+    /// Off by default for the same reason as the torque recheck: the
+    /// prototype does not do it, and the alignment tests compare
+    /// durations. The ROS adapter turns it on.
+    ///
+    /// The waypoint recheck above looks only at the waypoints; between
+    /// them the interpolated motion can be well over a limit the
+    /// waypoints respect, because the time-optimal profile switches
+    /// acceleration inside a sample interval.
+    struct ControllerRecheckOption {
+      bool enabled = false;
+      ControllerRecheck recheck;
+    };
+    ControllerRecheckOption controller_recheck;
   };
 
   static Certificate certify(const Request &request);

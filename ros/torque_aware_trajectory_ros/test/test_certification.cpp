@@ -9,6 +9,7 @@
 // robot that does not exist, with no error anywhere.
 #include <gtest/gtest.h>
 
+#include <cstdio>
 #include <fstream>
 #include <limits>
 #include <sstream>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include <rclcpp/rclcpp.hpp>
+#include <tat/controller_interpolation.hpp>
 
 #include "torque_aware_trajectory_ros/certification.hpp"
 
@@ -387,9 +389,17 @@ TEST(Scaling, DoesNotRelaxTheTorqueLimits) {
   // Scaling is a caller saying "go gently"; it is not a caller being
   // handed more actuator than the hardware has. Timing the same path
   // at half speed must leave the torque verdict at least as strict.
+  //
+  // Compared with the controller recheck off: that recheck stretches
+  // the full-speed trajectory after the fact, which lowers its peak at
+  // the waypoints below the half-speed one's -- a longer trajectory, not
+  // a relaxed limit. With it on, the half-speed one is still certified
+  // in full, motion between the waypoints included.
   auto parameters = realLimits();
   parameters.emplace_back("payload_kg", 7.0);
-  const Certification certification = certificationWith(parameters);
+  auto waypoints_only = parameters;
+  waypoints_only.emplace_back("controller_recheck", false);
+  const Certification certification = certificationWith(waypoints_only);
   const Eigen::MatrixXd waypoints = swingingPath();
 
   const auto full = certification.fromPath(waypoints, 7.0);
@@ -399,6 +409,11 @@ TEST(Scaling, DoesNotRelaxTheTorqueLimits) {
   // Slower cannot need more of the motors than faster did.
   EXPECT_LE(half.torque.front().max_utilization,
             full.torque.front().max_utilization + 1e-9);
+
+  const auto checked = certificationWith(parameters).fromPath(
+      waypoints, 7.0, Certification::Scaling{0.5, 0.5});
+  ASSERT_TRUE(checked.controller.has_value());
+  EXPECT_TRUE(checked.certified());
 }
 
 TEST(Scaling, ClampsWhatTheRequestGotWrongAndSaysSo) {
@@ -452,6 +467,56 @@ TEST(TorqueRecheck, LeavesNoSampleOverTheLimitAndOnlyEverLengthens) {
   if (before.torque.front().max_utilization > 1.0)
     EXPECT_GT(after.torque_recheck_passes, 0)
         << "the recheck had work to do and did not do it";
+}
+
+TEST(ControllerRecheck, IsOnByDefaultHereEvenThoughTheLibraryLeavesItOff) {
+  const Certification certification = certificationWith(realLimits());
+  EXPECT_TRUE(certification.parameters().controller_recheck);
+  EXPECT_EQ(certification.parameters().controller_recheck_max_iterations, 8);
+
+  auto off = realLimits();
+  off.emplace_back("controller_recheck", false);
+  EXPECT_FALSE(certificationWith(off).parameters().controller_recheck);
+
+  auto bad = realLimits();
+  bad.emplace_back("controller_recheck_max_iterations", 0);
+  EXPECT_THROW(certificationWith(bad), std::runtime_error);
+}
+
+/// What this package certifies by default is the motion
+/// joint_trajectory_controller executes from the returned waypoints:
+/// scanned every 0.02 ms, five times finer than the recheck probes,
+/// the quintic between them is inside every limit. And it never costs
+/// more than slowing down: the trajectory only ever gets longer.
+TEST(ControllerRecheck, CertifiesTheMotionBetweenTheWaypoints) {
+  auto parameters = realLimits();
+  parameters.emplace_back("payload_kg", 7.0);
+  auto waypoints_only = parameters;
+  waypoints_only.emplace_back("controller_recheck", false);
+
+  const Eigen::MatrixXd path = swingingPath();
+  const auto before = certificationWith(waypoints_only).fromPath(path, 7.0);
+  const Certification certification = certificationWith(parameters);
+  const auto after = certification.fromPath(path, 7.0);
+  ASSERT_TRUE(before.parameterized) << before.reason;
+  ASSERT_TRUE(after.parameterized) << after.reason;
+  EXPECT_FALSE(before.controller.has_value());
+  ASSERT_TRUE(after.controller.has_value());
+  EXPECT_TRUE(after.certified());
+  EXPECT_GE(after.trajectory.duration, before.trajectory.duration);
+
+  const tat::Probing scan{2e-5, false};
+  const tat::TorqueChecker checker(certification.modelFor(7.0));
+  const double between = checker.check(tat::controllerMotion(
+      after.trajectory, tat::probesFor(after.trajectory, scan))).max_utilization;
+  EXPECT_LE(between, 1.0);
+  std::printf("  swinging path at 7 kg: controller's motion at %.4f of a limit "
+              "before, %.4f after, %.2f%% longer\n",
+              checker.check(tat::controllerMotion(
+                  before.trajectory, tat::probesFor(before.trajectory, scan)))
+                  .max_utilization,
+              between,
+              100.0 * (after.trajectory.duration / before.trajectory.duration - 1.0));
 }
 
 int main(int argc, char **argv) {

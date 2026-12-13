@@ -148,6 +148,24 @@ Certificate TrajectoryCertifier::certify(const Request &request) {
     }
   }
 
+  certificate.duration_before_controller_recheck = certificate.trajectory.duration;
+  if (request.controller_recheck.enabled && !certificate.torque_limited_by_gravity) {
+    ControllerRecheck::Result result =
+        request.controller_recheck.recheck.run(certificate.trajectory, arms);
+    if (result.limited_by_gravity) {
+      certificate.torque_limited_by_gravity = true;
+      certificate.reason =
+          "gravity alone takes an axis past its torque limit somewhere "
+          "between the waypoints, so no amount of slowing down would make "
+          "the controller's motion certifiable";
+    } else if (result.scale > 1.0) {
+      certificate.trajectory = std::move(result.trajectory);
+      certificate.torque = checkAll(certificate.trajectory);
+    }
+    result.trajectory = SampledTrajectory{};
+    certificate.controller = std::move(result);
+  }
+
   if (request.collision != nullptr)
     certificate.collision = request.collision->checkTrajectory(
         certificate.trajectory.times, certificate.trajectory.positions,

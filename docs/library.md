@@ -73,12 +73,13 @@ is one reason; two more are specific to this code:
 
 `ci/test.sh` runs all of them.
 
-`ctest` runs eight in the library, and `colcon test` another 33 cases
-in the wrapper package and 8 in the demo package. Four of the
-library's check one thing each against the prototype -- the spline
-fit, inverse dynamics, the time-rescaling loop, and the feasibility
-rules -- three check the pipeline, and one checks the torque recheck,
-which the prototype does not have:
+`ctest` runs nine in the library, and `colcon test` another 35 cases
+in the wrapper package and 8 in the demo package, plus one more where
+`joint_trajectory_controller` is installed. Four of the library's check
+one thing each against the prototype -- the spline fit, inverse
+dynamics, the time-rescaling loop, and the feasibility rules -- three
+check the pipeline, and two check the rechecks, which the prototype does
+not have:
 
 | test | what it holds to account |
 |---|---|
@@ -90,6 +91,11 @@ which the prototype does not have:
 | `collision` | 4800 recorded link-to-obstacle distances |
 | `feasibility` | the rules the 180 trials never reached: joint limits, self-collision, and the safety distance |
 | `torque_recheck` | off unless asked for; on 40 loaded trials it leaves none over the limit, never shortens a trajectory and leaves the ones already inside untouched; and it refuses, without iterating, a path that gravity alone overloads |
+| `controller_interpolation` | the controller's quintic meets every waypoint, the probes find its acceleration peaks, and stretching time scales it exactly; the controller recheck is off unless asked for, and on 40 loaded trials it leaves the motion between the waypoints inside the limits on a 0.02 ms scan, never shortens anything, and refuses what gravity alone overloads |
+
+The demo package's `test_controller_quintic`, built only where
+`joint_trajectory_controller` is installed, checks the library's quintic
+against the controller's own compiled interpolation.
 
 That last one exists because the recorded trials are not a complete
 test. On all 180 of them the arm stayed inside its limits and never
@@ -110,6 +116,7 @@ exactly on it, which is inside -- with PyBullet's verdict on each.
 | `tat::SplineTrajectory` | turns TOPP-RA's answer into position against time |
 | `tat::TimeParameterizer` | the solve: velocity, acceleration and torque constraints, Seidel, then the rescaling |
 | `tat::TorqueChecker` | does this trajectory stay inside the actuator limits -- empty, loaded, or both |
+| `tat::ControllerRecheck` | the motion `joint_trajectory_controller` interpolates between the waypoints, probed every 0.1 ms, and the stretch that puts it inside the limits |
 | `tat::CollisionChecker` | distance to the obstacles, and the trajectory-level recheck |
 | `tat::TrajectoryCertifier` | all of it, from the planner's path to a verdict |
 

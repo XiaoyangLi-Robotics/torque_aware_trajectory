@@ -57,13 +57,21 @@ class TorqueAwareTimeParameterization
                     std::to_string(settings.torque_recheck_max_iterations) +
                     " passes"
               : std::string("off");
+      const std::string between =
+          settings.controller_recheck
+              ? std::string("on: the controller's quintic between the "
+                            "waypoints is certified too")
+              : std::string("off: only the waypoints are certified, not "
+                            "the motion a controller interpolates between "
+                            "them");
       RCLCPP_INFO(*logger_,
                   "torque-aware time parameterization ready: %zu axes, "
                   "payload %.3f kg (set %s.payload_kg to change it "
-                  "without a restart), torque recheck %s",
+                  "without a restart), torque recheck %s, controller "
+                  "recheck %s",
                   certification_->jointNames().size(),
                   certification_->payload(), parameter_namespace.c_str(),
-                  recheck.c_str());
+                  recheck.c_str(), between.c_str());
     } catch (const std::exception &error) {
       unusable_ = error.what();
       RCLCPP_ERROR(*logger_, "torque-aware time parameterization is not "
@@ -180,6 +188,17 @@ class TorqueAwareTimeParameterization
                      std::to_string(torque.violations.front().limit) + " Nm");
       return;
     }
+    if (certificate.controller && !certificate.controller->certified()) {
+      const tat::TorqueCertificate &between =
+          certificate.controller->torque.front();
+      fail(response,
+           "the motion a controller would interpolate between the waypoints "
+           "is still over an actuator limit after " +
+               std::to_string(certificate.controller->passes) +
+               " stretch(es): " + std::to_string(100.0 * between.max_utilization) +
+               "% of a limit");
+      return;
+    }
     RCLCPP_INFO(*logger_,
                 "retimed %zu waypoints to %.3f s carrying %.3f kg; peak "
                 "actuator use %.1f%% (axis %d); the solver's own answer "
@@ -195,6 +214,13 @@ class TorqueAwareTimeParameterization
                   "had left a sample over its torque limit",
                   certificate.duration_before_torque_recheck,
                   certificate.torque_recheck_passes);
+    if (certificate.controller && certificate.controller->scale > 1.0)
+      RCLCPP_INFO(*logger_,
+                  "  the controller recheck stretched it from %.3f s by "
+                  "%.2f%%: between the waypoints, the quintic a controller "
+                  "fits went over a torque limit",
+                  certificate.duration_before_controller_recheck,
+                  100.0 * (certificate.controller->scale - 1.0));
     if (scaling.velocity < 1.0 || scaling.acceleration < 1.0)
       RCLCPP_INFO(*logger_,
                   "  at %.0f%% of the velocity limits and %.0f%% of the "

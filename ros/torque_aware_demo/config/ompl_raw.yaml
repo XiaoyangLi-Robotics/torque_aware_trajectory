@@ -60,6 +60,8 @@
       tolerance: 0.0
       torque_recheck: true     # the plugin as shipped
       torque_recheck_max_iterations: 8
+      controller_recheck: true # and the controller's motion between waypoints
+      controller_recheck_max_iterations: 8
 
     # The same plugin with the recheck off, timed on the same path, so
     # that what the recheck costs is a measurement and not a guess.
@@ -71,3 +73,4 @@
       max_waypoint_spacing_rad: 0.01
       tolerance: 0.0
       torque_recheck: false
+      controller_recheck: false

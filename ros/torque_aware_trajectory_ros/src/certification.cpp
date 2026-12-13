@@ -83,6 +83,10 @@ Certification::Parameters Certification::Parameters::declare(
       parameterOr<bool>(node, scope + "torque_recheck", true);
   parameters.torque_recheck_max_iterations = static_cast<int>(
       parameterOr<long>(node, scope + "torque_recheck_max_iterations", 8L));
+  parameters.controller_recheck =
+      parameterOr<bool>(node, scope + "controller_recheck", true);
+  parameters.controller_recheck_max_iterations = static_cast<int>(
+      parameterOr<long>(node, scope + "controller_recheck_max_iterations", 8L));
 
   if (parameters.limits_yaml.empty() &&
       (parameters.torque_limits_nm.size() == 0 ||
@@ -105,6 +109,12 @@ Certification::Parameters Certification::Parameters::declare(
     throw std::runtime_error(
         "torque_recheck_max_iterations must be at least 1 when the recheck "
         "is on; set torque_recheck to false to turn it off instead");
+  if (parameters.controller_recheck &&
+      parameters.controller_recheck_max_iterations < 1)
+    throw std::runtime_error(
+        "controller_recheck_max_iterations must be at least 1 when the "
+        "controller recheck is on; set controller_recheck to false to turn "
+        "it off instead");
   return parameters;
 }
 
@@ -242,6 +252,9 @@ tat::Certificate Certification::fromPath(const Eigen::MatrixXd &waypoints,
   request.torque_recheck.enabled = parameters_.torque_recheck;
   request.torque_recheck.max_iterations =
       parameters_.torque_recheck_max_iterations;
+  request.controller_recheck.enabled = parameters_.controller_recheck;
+  request.controller_recheck.recheck.max_iterations =
+      parameters_.controller_recheck_max_iterations;
   return tat::TrajectoryCertifier::certify(request);
 }
 

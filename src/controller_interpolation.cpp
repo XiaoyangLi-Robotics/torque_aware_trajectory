@@ -1,0 +1,228 @@
+#include "tat/controller_interpolation.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <stdexcept>
+
+namespace tat {
+namespace {
+
+/// The quintic joint_trajectory_controller fits between two waypoints,
+/// in its own form: coefficients of tau^0 .. tau^5, tau being the time
+/// since the segment started.
+struct Quintic {
+  double c[6];
+
+  Quintic(double q0, double v0, double a0, double q1, double v1, double a1,
+          double T) {
+    const double T2 = T * T, T3 = T2 * T, T4 = T3 * T, T5 = T4 * T;
+    c[0] = q0;
+    c[1] = v0;
+    c[2] = 0.5 * a0;
+    c[3] = (-20.0 * q0 + 20.0 * q1 - 3.0 * a0 * T2 + a1 * T2 - 12.0 * v0 * T -
+            8.0 * v1 * T) / (2.0 * T3);
+    c[4] = (30.0 * q0 - 30.0 * q1 + 3.0 * a0 * T2 - 2.0 * a1 * T2 +
+            16.0 * v0 * T + 14.0 * v1 * T) / (2.0 * T4);
+    c[5] = (-12.0 * q0 + 12.0 * q1 - a0 * T2 + a1 * T2 - 6.0 * v0 * T -
+            6.0 * v1 * T) / (2.0 * T5);
+  }
+  double position(double t) const {
+    return c[0] + t * (c[1] + t * (c[2] + t * (c[3] + t * (c[4] + t * c[5]))));
+  }
+  double velocity(double t) const {
+    return c[1] + t * (2.0 * c[2] + t * (3.0 * c[3] + t * (4.0 * c[4] + t * 5.0 * c[5])));
+  }
+  double acceleration(double t) const {
+    return 2.0 * c[2] + t * (6.0 * c[3] + t * (12.0 * c[4] + t * 20.0 * c[5]));
+  }
+};
+
+void requireWaypoints(const SampledTrajectory &w) {
+  const auto n = w.times.size();
+  if (n < 2) throw std::invalid_argument("a controller needs at least two waypoints");
+  if (w.positions.rows() != n || w.velocities.rows() != n ||
+      w.accelerations.rows() != n)
+    throw std::invalid_argument("every waypoint needs position, velocity and acceleration");
+}
+
+/// The torque at rest, at the probes that are over a limit, and only
+/// those: the one part of the torque a stretch cannot reduce.
+std::optional<double> stretchThatWouldFit(const RobotModel &arm,
+                                          const SampledTrajectory &motion,
+                                          const TorqueCertificate &torque) {
+  const Eigen::VectorXd &limits = arm.limits().torque;
+  const Eigen::VectorXd zero = Eigen::VectorXd::Zero(arm.dof());
+  double needed = 1.0;
+  int last_row = -1;
+  Eigen::VectorXd rest;
+  for (int row = 0; row < torque.torques.rows(); ++row) {
+    for (int axis = 0; axis < torque.torques.cols(); ++axis) {
+      const double tau = torque.torques(row, axis);
+      if (std::abs(tau) <= limits(axis)) continue;
+      if (row != last_row) {
+        rest = arm.inverseDynamics(motion.positions.row(row).transpose(), zero, zero);
+        last_row = row;
+      }
+      if (std::abs(rest(axis)) >= limits(axis)) return std::nullopt;
+      // Same algebra as the waypoint recheck: (tau - g) / s^2 must land
+      // inside [-limit - g, limit - g].
+      const double moving = tau - rest(axis);
+      const double room = moving > 0.0 ? limits(axis) - rest(axis)
+                                       : limits(axis) + rest(axis);
+      needed = std::max(needed, std::sqrt(std::abs(moving) / room));
+    }
+  }
+  return needed;
+}
+
+}  // namespace
+
+Probes probesFor(const SampledTrajectory &w, const Probing &probing) {
+  requireWaypoints(w);
+  if (probing.grid_step < 0.0) throw std::invalid_argument("grid_step must not be negative");
+  const int dof = static_cast<int>(w.positions.cols());
+  std::vector<double> times;
+  std::vector<int> segments;
+  std::vector<double> inside;
+  for (int s = 0; s + 1 < w.times.size(); ++s) {
+    const double a = w.times(s), b = w.times(s + 1), T = b - a;
+    if (!(T > 0.0)) continue;  // nothing lies between two equal stamps
+    inside.clear();
+    if (probing.grid_step > 0.0) {
+      for (double k = std::floor(a / probing.grid_step) + 1.0;; k += 1.0) {
+        const double t = k * probing.grid_step;
+        if (t >= b) break;
+        if (t > a) inside.push_back(t);
+      }
+    }
+    if (probing.acceleration_extrema) {
+      for (int axis = 0; axis < dof; ++axis) {
+        const Quintic p(w.positions(s, axis), w.velocities(s, axis),
+                        w.accelerations(s, axis), w.positions(s + 1, axis),
+                        w.velocities(s + 1, axis), w.accelerations(s + 1, axis), T);
+        // jerk(tau) = 6 c3 + 24 c4 tau + 60 c5 tau^2
+        const double A = 60.0 * p.c[5], B = 24.0 * p.c[4], C = 6.0 * p.c[3];
+        const auto keep = [&](double tau) {
+          if (tau > 0.0 && tau < T) inside.push_back(a + tau);
+        };
+        const double scale = std::max({std::abs(A) * T * T, std::abs(B) * T, std::abs(C)});
+        if (scale == 0.0) continue;  // constant acceleration
+        if (std::abs(A) * T * T <= 1e-12 * scale) {
+          if (B != 0.0) keep(-C / B);
+          continue;
+        }
+        const double disc = B * B - 4.0 * A * C;
+        if (disc < 0.0) continue;
+        // The numerically stable pair of roots.
+        const double q = -0.5 * (B + std::copysign(std::sqrt(disc), B));
+        keep(q / A);
+        if (q != 0.0) keep(C / q);
+      }
+    }
+    std::sort(inside.begin(), inside.end());
+    times.push_back(a);
+    segments.push_back(s);
+    for (double t : inside) {
+      times.push_back(t);
+      segments.push_back(s);
+    }
+    times.push_back(b);
+    segments.push_back(s);
+  }
+  Probes probes;
+  probes.times = Eigen::Map<Eigen::VectorXd>(times.data(), static_cast<int>(times.size()));
+  probes.segments = Eigen::Map<Eigen::VectorXi>(segments.data(), static_cast<int>(segments.size()));
+  return probes;
+}
+
+SampledTrajectory controllerMotion(const SampledTrajectory &w, const Probes &probes) {
+  requireWaypoints(w);
+  const int dof = static_cast<int>(w.positions.cols());
+  const int n = probes.size();
+  SampledTrajectory out;
+  out.times = probes.times;
+  out.duration = n > 0 ? probes.times.maxCoeff() : 0.0;
+  out.time_scale = w.time_scale;
+  out.passes = w.passes;
+  out.positions.resize(n, dof);
+  out.velocities.resize(n, dof);
+  out.accelerations.resize(n, dof);
+  int cached = -1;
+  std::vector<Quintic> polynomials;
+  for (int k = 0; k < n; ++k) {
+    const int s = probes.segments(k);
+    if (s < 0 || s + 1 >= w.times.size())
+      throw std::out_of_range("a probe names a segment the trajectory does not have");
+    const double a = w.times(s), T = w.times(s + 1) - a;
+    if (s != cached) {
+      polynomials.clear();
+      for (int axis = 0; axis < dof; ++axis)
+        polynomials.emplace_back(w.positions(s, axis), w.velocities(s, axis),
+                                 w.accelerations(s, axis), w.positions(s + 1, axis),
+                                 w.velocities(s + 1, axis),
+                                 w.accelerations(s + 1, axis), T);
+      cached = s;
+    }
+    // Clamped to the segment, as the controller samples it.
+    const double tau = std::clamp(probes.times(k) - a, 0.0, T);
+    for (int axis = 0; axis < dof; ++axis) {
+      out.positions(k, axis) = polynomials[axis].position(tau);
+      out.velocities(k, axis) = polynomials[axis].velocity(tau);
+      out.accelerations(k, axis) = polynomials[axis].acceleration(tau);
+    }
+  }
+  return out;
+}
+
+SampledTrajectory stretched(const SampledTrajectory &w, double scale) {
+  if (!(scale > 0.0)) throw std::invalid_argument("the stretch must be positive");
+  SampledTrajectory out = w;
+  out.times = w.times * scale;
+  out.duration = w.duration * scale;
+  out.time_scale = w.time_scale * scale;
+  out.velocities = w.velocities / scale;
+  out.accelerations = w.accelerations / (scale * scale);
+  return out;
+}
+
+ControllerRecheck::Result ControllerRecheck::run(
+    const SampledTrajectory &waypoints,
+    const std::vector<const RobotModel *> &arms) const {
+  if (arms.empty()) throw std::invalid_argument("no arm to check the motion against");
+  if (stages.empty()) throw std::invalid_argument("the controller recheck needs a probing stage");
+  if (max_iterations < 1) throw std::invalid_argument("the controller recheck needs at least one iteration");
+  if (!(margin >= 1.0)) throw std::invalid_argument("the margin must be at least 1");
+
+  Result result;
+  result.trajectory = waypoints;
+  for (std::size_t stage = 0; stage < stages.size(); ++stage) {
+    for (int pass = 0;; ++pass) {
+      const Probes probes = probesFor(result.trajectory, stages[stage]);
+      const SampledTrajectory motion = controllerMotion(result.trajectory, probes);
+      result.torque.clear();
+      double wanted = 1.0;
+      for (const RobotModel *arm : arms) {
+        result.torque.push_back(TorqueChecker(*arm).check(motion));
+        if (result.torque.back().certified) continue;
+        const auto needed = stretchThatWouldFit(*arm, motion, result.torque.back());
+        if (!needed) {
+          result.limited_by_gravity = true;
+          result.trajectory = waypoints;
+          result.scale = 1.0;
+          result.probes = probes.size();
+          return result;
+        }
+        wanted = std::max(wanted, *needed);
+      }
+      result.probes = probes.size();
+      if (wanted <= 1.0 || pass == max_iterations) break;
+      result.scale *= wanted * margin;
+      result.trajectory = stretched(waypoints, result.scale);
+      ++result.passes;
+    }
+  }
+  return result;
+}
+
+}  // namespace tat
