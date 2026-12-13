@@ -70,10 +70,22 @@ if(joint_trajectory_controller_FOUND)
   ament_target_dependencies(followup_experiments PUBLIC
     rclcpp moveit_core moveit_ros_planning pluginlib
     joint_trajectory_controller)
-  install(TARGETS followup_experiments DESTINATION lib/${PROJECT_NAME})
+  # Which output variant keeps the controller's interpolation inside
+  # the torque limits; see docs/followup_results.md.
+  add_executable(interpolation_diagnosis src/interpolation_diagnosis.cpp)
+  target_link_libraries(interpolation_diagnosis PRIVATE
+    torque_aware_demo_scene
+    torque_aware_trajectory_ros::torque_aware_certification
+    ${OMPL_LIBRARIES})
+  target_include_directories(interpolation_diagnosis PRIVATE ${OMPL_INCLUDE_DIRS})
+  ament_target_dependencies(interpolation_diagnosis PUBLIC
+    rclcpp moveit_core moveit_ros_planning pluginlib
+    joint_trajectory_controller)
+  install(TARGETS followup_experiments interpolation_diagnosis
+          DESTINATION lib/${PROJECT_NAME})
 else()
   message(STATUS "joint_trajectory_controller not found: "
-                 "followup_experiments is not built")
+                 "followup_experiments and interpolation_diagnosis are not built")
 endif()
 
 add_executable(run_demo src/run_demo.cpp)

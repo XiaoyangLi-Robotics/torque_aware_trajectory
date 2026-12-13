@@ -1,5 +1,6 @@
 """The grid, the dense torque check and the timing on the held-out test
-queries; see docs/grid_preregistration.md.
+queries (see docs/grid_preregistration.md); with tool:=interpolation_diagnosis,
+the comparison of output variants under the controller's interpolation.
 
     ros2 launch torque_aware_demo followup.launch.py run_tag:=run_1 output_dir:=/tmp/f
 
@@ -35,7 +36,7 @@ def setup(context, *args, **kwargs):
     return [
         Node(
             package="torque_aware_demo",
-            executable="followup_experiments",
+            executable=LaunchConfiguration("tool").perform(context),
             output="screen",
             parameters=[
                 parameters,
@@ -53,6 +54,7 @@ def generate_launch_description():
             DeclareLaunchArgument("output_dir", default_value="/tmp/torque_aware_followup"),
             DeclareLaunchArgument("run_tag", default_value="run"),
             DeclareLaunchArgument("dump_dir", default_value=""),
+            DeclareLaunchArgument("tool", default_value="followup_experiments"),
             DeclareLaunchArgument("ompl_seed", default_value="20261212"),
             OpaqueFunction(function=setup),
         ]
