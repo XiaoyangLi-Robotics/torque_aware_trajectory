@@ -85,6 +85,20 @@ run. The per-run numbers, the tuning trace and that check are in
 pre-registration is
 [docs/derating_preregistration.md](docs/derating_preregistration.md).
 
+### Known limitation: torque between the waypoints
+
+The plugin's zero is checked at its 20 ms waypoints. Between them, a
+controller interpolates, and the torque there is not checked.
+`joint_trajectory_controller` fits a quintic per segment, because the
+waypoints carry position, velocity and acceleration. Sampled every
+1 ms through its own interpolation code, the same plugin output goes
+over the limit on **51 to 55 of 60** test queries at 7 kg, worst 1.36x
+to 1.49x. At 0 kg it goes over on 13 to 20 of 60, worst 1.10x to 1.17x.
+TOTG is worse under the same check, up to 5.34x at 7 kg. The cause is
+that the time-optimal profile switches acceleration inside a single
+waypoint interval. The cause and the state of the fix are in
+[docs/followup_results.md](docs/followup_results.md).
+
 ## Architecture
 
 ```mermaid
@@ -151,6 +165,7 @@ bash ci/test.sh                    # every test
 
 * [Results inside MoveIt](docs/results.md): the three demo queries, the full torque curves, and the torque recheck.
 * [Against TOTG with derated acceleration](docs/derating_results.md): per-run tables, the tuning, the exploratory replan; and [its pre-registration](docs/derating_preregistration.md).
+* [Torque between the waypoints, computation time, and the acceleration-by-payload grid](docs/followup_results.md): the 1 ms check under the controller's interpolation, and [the grid's pre-registration](docs/grid_preregistration.md).
 * [Architecture](docs/architecture.md): what the plugin replaces in a stock pipeline.
 * [Alignment with the prototype](docs/alignment.md): the golden table, with the asserted tolerance and the measured worst case per row.
 * [Obstacle distance: PyBullet's millimetre](docs/collision_margin.md): the collision margin, and what it means for the safety distance.

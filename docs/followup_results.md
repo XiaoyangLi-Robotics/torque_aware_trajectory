@@ -102,6 +102,22 @@ it interpolates the delivered waypoints. For
 `joint_trajectory_controller`'s quintic, the gap is up to 49 %. TOTG
 gets worse under the dense checks as well: up to 5.339x at 7 kg.
 
+### Status of a fix
+
+*As of 2026-12-13.* **Not fixed.** The plugin is unchanged, and so are
+the numbers published for it, which are checks at its 20 ms waypoints.
+The plan, in order:
+
+1. **Cheap variants of the output**, each compared under (b) at 1 ms:
+   * waypoints without accelerations, so the controller uses cubics;
+   * waypoints at 5 ms and 2 ms;
+   * a torque recheck that runs on the controller's interpolation at
+     1 ms and slows the whole trajectory when it goes over.
+2. **The default.** Make the plugin certify the motion the controller
+   executes.
+3. **Rerun the derating comparison** with every method checked under
+   (b).
+
 ## 2. Computation time
 
 This is the wall time of each `adapt()` call, the time parameterization
