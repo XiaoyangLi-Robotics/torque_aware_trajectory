@@ -128,9 +128,9 @@ and CI checks that against the controller pinned in `ci/versions.env`.
 
 **The cost**, on the test set:
 
-* **Duration:** the median duration over TOTG rose from 1.074 to 1.088
-  to 1.125 to 1.146 at 7 kg, about 5 % longer. At 0 kg it rose from
-  1.029 to 1.038 to 1.041 to 1.051, about 1 %.
+* **Duration:** the median duration over TOTG rose from 1.074–1.088
+  to 1.125–1.146 at 7 kg, about 5 % longer. At 0 kg it rose from
+  1.029–1.038 to 1.041–1.051, about 1 %.
 * **Computation:** a median 55 to 71 ms per `adapt()` call (P95 72 to
   96 ms), up from 44 to 50 ms.
 
@@ -144,6 +144,23 @@ and CI checks that against the controller pinned in `ci/versions.env`.
 
 Details: [docs/followup_results.md](docs/followup_results.md),
 sections 4 and 5.
+
+**Sending your own trajectory to the service.** The `certify_trajectory`
+service judges a trajectory on the motion the controller would execute
+from it, and the controller picks its interpolation from what the
+points carry:
+
+* **Positions only: refused.** The controller moves in a straight line
+  from point to point, so wherever the path bends, the velocity jumps
+  in zero time. No arm can follow that, and no torque limit holds
+  through it, so such a trajectory is never certified.
+* **What to send instead:** velocities and accelerations with every
+  point. The controller then fits a quintic between the points, and
+  that quintic is what gets judged.
+
+`controller_recheck` is read when the node starts. Changing it with
+`ros2 param set` has no effect until the node is restarted; only
+`payload_kg` can be changed on a running node.
 
 ## Architecture
 
