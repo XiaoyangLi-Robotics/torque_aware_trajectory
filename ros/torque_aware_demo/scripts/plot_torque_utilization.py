@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Draws the four-way comparison from what compare_time_parameterization
 measured: per-axis torque utilization against time, for each method and
-each payload, with the limit drawn across it.
+each payload, with the limit drawn across it. The curves are the motion
+joint_trajectory_controller executes from each method's waypoints, its
+interpolation between them every 1 ms and at every waypoint; the peak
+and the verdict in each title are judged on that motion.
 
     python3 plot_torque_utilization.py <results_dir> [--out <dir>]
 
@@ -64,7 +67,7 @@ def plot(results, scenario, out_dir):
             entry = summary.get((method, payload))
             verdict = ""
             if entry is not None:
-                verdict = (" -- %.3f s, peak %.0f%%%s"
+                verdict = (" -- %.3f s, peak %.1f%%%s"
                            % (float(entry["duration_s"]),
                               100.0 * float(entry["max_utilization"]),
                               "" if entry["certified"] == "yes"
@@ -81,7 +84,8 @@ def plot(results, scenario, out_dir):
     figure.legend(handles, labels, loc="lower center", ncol=7, frameon=False,
                   bbox_to_anchor=(0.5, -0.005))
     figure.suptitle(
-        f"{scenario}: the same planned path, timed two ways, at two loads",
+        f"{scenario}: the same planned path, timed two ways, at two loads"
+        " -- as the controller executes it, every 1 ms",
         fontsize=12)
     figure.tight_layout(rect=(0, 0.045, 1, 0.97))
     target = os.path.join(out_dir, f"torque_utilization_{scenario}.png")

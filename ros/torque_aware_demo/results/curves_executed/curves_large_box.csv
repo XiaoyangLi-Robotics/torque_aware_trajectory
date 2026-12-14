@@ -1,0 +1,5 @@
+trial,method,payload_kg,duration_s,max_utilization,probes,certified,waypoint_max_utilization,waypoints,waypoint_certified
+4,totg,0,1.03165284,1.3280626,1033,no,1.05304038,53,no
+4,torque_aware,0,1.09008845,0.93531864,1146,yes,0.935216833,56,yes
+4,totg,7,1.03165284,3.62285944,1033,no,3.20194719,53,no
+4,torque_aware,7,1.15888437,0.995202338,1217,yes,0.995168586,59,yes

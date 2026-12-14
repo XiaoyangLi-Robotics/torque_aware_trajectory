@@ -69,8 +69,47 @@ passes. The recorded run of the demo, with every node's output, is in
 
 For each scene's selected query: every axis's torque as a fraction of
 its limit, for MoveIt TOTG and the torque-aware plugin, unloaded and at
-7 kg. The README shows the `large_box` query at 7 kg only, as the
-highest of the seven axes at each sample.
+7 kg. Each curve is the motion `joint_trajectory_controller` executes
+from that method's waypoints: its interpolation between them, every
+1 ms and at every waypoint, through the library's copy of the
+controller's code, which CI checks against the compiled controller.
+The peak and the verdict in each panel's title are judged on that
+motion. The README shows the `large_box` query at 7 kg only, as the
+highest of the seven axes at each instant.
+
+These are the same three queries as the table above, but not the same
+paths. MoveIt plans a different path for a query on every run, even
+from the same seed, and the paths in that table were not recorded. The
+figures were drawn on a fresh plan of each query, with the plugin as it
+is now, and those paths are recorded this time, in
+`ros/torque_aware_demo/results/curves_executed/path_*.csv`, beside the
+curves and the run's log. At 7 kg:
+
+| scene | trial | TOTG duration | ours | peak torque as executed, TOTG | ours | TOTG at its waypoints only |
+| --- | --- | --- | --- | --- | --- | --- |
+| single_box | 7 | 0.702 s | 0.740 s | **227.2%** | 99.9% | 197.2% |
+| large_box | 4 | 1.032 s | 1.159 s | **362.3%** | 99.5% | 320.2% |
+| narrow_passage | 15 | 0.839 s | 1.117 s | **302.8%** | 99.6% | 273.7% |
+
+Unloaded, on these plans, TOTG is over the limit as executed on all
+three, at 107.7, 132.8 and 106.5%. At its waypoints alone it is over
+only on `large_box`, at 105.3%. The plugin peaks at 96.7, 93.5 and
+99.8%.
+
+The figures were made with:
+
+```bash
+ros2 launch torque_aware_demo compare.launch.py \
+  output_dir:=<package>/results/curves_executed \
+  curves_queries_yaml:=<package>/results/demo_queries.yaml
+python3 scripts/plot_headline.py results/curves_executed large_box --out results
+python3 scripts/plot_torque_utilization.py results/curves_executed --out results
+```
+
+`curves_queries_yaml` draws the curves for the queries that file
+names rather than for the rule's picks on the new plans; the rule
+still runs, and the log records that on this run it picked other
+trials in all three scenes.
 
 ![single_box](../ros/torque_aware_demo/results/torque_utilization_single_box.png)
 ![large_box](../ros/torque_aware_demo/results/torque_utilization_large_box.png)

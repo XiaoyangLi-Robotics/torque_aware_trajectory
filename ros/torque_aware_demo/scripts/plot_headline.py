@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """The README's torque figure: one query, 7 kg, TOTG against this plugin.
 
-For each sample, the highest torque utilization across the seven axes
-(|tau| / published limit), against time, with the limit at 100 %. The
-data are the per-axis curves compare_time_parameterization already wrote
-for the rule-picked query; nothing is recomputed here. The full figures,
-every axis at both payloads, are drawn by plot_torque_utilization.py.
+At each instant, the highest torque utilization across the seven axes
+(|tau| / published limit), against time, with the limit at 100 %. Both
+curves are the motion joint_trajectory_controller executes from each
+method's waypoints -- its interpolation between them, every 1 ms and at
+every waypoint -- as compare_time_parameterization wrote them for the
+query; nothing is recomputed here. The full figures, every axis at both
+payloads, are drawn by plot_torque_utilization.py.
 
 Writes a light and a dark version, for the README's <picture> element.
 
-    python3 scripts/plot_headline.py results large_box
+    python3 scripts/plot_headline.py results/curves_executed large_box \
+        --out results
 """
+import argparse
 import csv
 import os
-import sys
 
 import matplotlib
 
@@ -42,7 +45,7 @@ def peak_curve(path):
     return times, peaks
 
 
-def draw(results, scenario, mode):
+def draw(results, scenario, mode, out_dir):
     c = MODES[mode]
     curves = [
         ("MoveIt TOTG", peak_curve(os.path.join(
@@ -55,31 +58,31 @@ def draw(results, scenario, mode):
     fig.patch.set_facecolor(c["surface"])
     ax.set_facecolor(c["surface"])
 
+    end = max(curve[1][0][-1] for curve in curves)
     ax.axhline(100.0, color=c["text"], linewidth=1.2, linestyle=(0, (4, 3)))
-    ax.text(0.0, 102.5, "torque limit, 100 %", color=c["secondary"],
-            fontsize=10, va="bottom")
+    ax.text(end, 104, "torque limit, 100 %", color=c["secondary"],
+            fontsize=10, va="bottom", ha="right")
 
-    # Label offsets in points from each curve's peak: TOTG's sits beside
-    # its peak; the plugin's peak is just under the limit line, so its
-    # label goes up into the empty band above, with a leader.
-    offsets = [(10, 4), (14, 30)]
-    for (label, (t, y)), color, offset in zip(curves, c["series"], offsets):
-        ax.plot(t, y, color=color, linewidth=2.0, solid_capstyle="round")
+    # The peaks can be far apart -- several times the limit against just
+    # under it -- so the labels go in a legend rather than beside the
+    # peaks, where one of them would sit on the other curve.
+    highest = 0.0
+    for (label, (t, y)), color in zip(curves, c["series"]):
         i = max(range(len(y)), key=y.__getitem__)
+        highest = max(highest, y[i])
+        ax.plot(t, y, color=color, linewidth=2.0, solid_capstyle="round",
+                label=f"{label}: peak {y[i]:.1f} %, {t[-1]:.2f} s")
         ax.plot([t[i]], [y[i]], "o", markersize=8, color=color,
                 markeredgecolor=c["surface"], markeredgewidth=2, zorder=3)
-        leader = None if offset[1] < 10 else dict(
-            arrowstyle="-", color=c["secondary"], linewidth=0.8,
-            shrinkA=2, shrinkB=6)
-        ax.annotate(f"{label}: peak {y[i]:.0f} %, {t[-1]:.2f} s",
-                    (t[i], y[i]), xytext=offset, textcoords="offset points",
-                    color=c["text"], fontsize=10, va="bottom",
-                    arrowprops=leader)
+    legend = ax.legend(loc="upper right", frameon=False, fontsize=10,
+                       handlelength=1.6)
+    for text in legend.get_texts():
+        text.set_color(c["text"])
 
     ax.set_xlabel("time (s)", color=c["secondary"])
     ax.set_ylabel("highest axis torque\n(% of its limit)", color=c["secondary"])
-    ax.set_ylim(0, 160)
-    ax.set_xlim(0, max(curve[1][0][-1] for curve in curves) * 1.02)
+    ax.set_ylim(0, max(160.0, 50.0 * (int(highest * 1.1 / 50.0) + 1)))
+    ax.set_xlim(0, end * 1.02)
     ax.grid(axis="y", color=c["grid"], linewidth=0.8)
     ax.set_axisbelow(True)
     for side in ("top", "right", "left"):
@@ -87,12 +90,18 @@ def draw(results, scenario, mode):
     ax.spines["bottom"].set_color(c["axis"])
     ax.tick_params(colors=c["secondary"], length=0)
     fig.tight_layout()
-    out = os.path.join(results, f"headline_{scenario}_7kg_{mode}.png")
+    out = os.path.join(out_dir, f"headline_{scenario}_7kg_{mode}.png")
     fig.savefig(out, facecolor=c["surface"])
     plt.close(fig)
     print(f"wrote {out}")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("results")
+    parser.add_argument("scenario")
+    parser.add_argument("--out", default=None)
+    arguments = parser.parse_args()
     for mode in MODES:
-        draw(sys.argv[1], sys.argv[2], mode)
+        draw(arguments.results, arguments.scenario, mode,
+             arguments.out or arguments.results)

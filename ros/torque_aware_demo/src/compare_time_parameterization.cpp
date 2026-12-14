@@ -32,6 +32,7 @@
 #include <ompl/util/RandomNumbers.h>
 #include <pluginlib/class_loader.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <tat/controller_interpolation.hpp>
 #include <tat/torque_checker.hpp>
 #include <torque_aware_trajectory_ros/certification.hpp>
 
@@ -182,6 +183,44 @@ Timing time(const Adapter &adapter,
   return timing;
 }
 
+/// The motion joint_trajectory_controller executes from a timing's
+/// waypoints: its interpolation between them, every `step` seconds and
+/// at every waypoint. This is what the curves are drawn from, so that a
+/// peak between two 20 ms waypoints is on the plot and not hidden by
+/// them. The library's copy of the controller's interpolation is used;
+/// test_controller_quintic checks it against the controller's compiled
+/// code in CI.
+Samples executedOf(const Samples &waypoints, double step) {
+  tat::SampledTrajectory w;
+  w.times = waypoints.times;
+  w.duration = w.times.size() > 0 ? w.times(w.times.size() - 1) : 0.0;
+  w.positions = waypoints.positions;
+  w.velocities = waypoints.velocities;
+  w.accelerations = waypoints.accelerations;
+  const tat::Probes probes = tat::probesFor(w, tat::Probing{step, false});
+  const tat::SampledTrajectory motion = tat::controllerMotion(w, probes);
+  // A waypoint shared by two segments is probed once for each, and the
+  // two agree up to rounding; a curve needs it once.
+  std::vector<int> keep;
+  for (int row = 0; row < motion.times.size(); ++row)
+    if (keep.empty() || motion.times(row) > motion.times(keep.back()))
+      keep.push_back(row);
+  Samples out;
+  const int n = static_cast<int>(keep.size());
+  const int dof = static_cast<int>(motion.positions.cols());
+  out.times.resize(n);
+  out.positions.resize(n, dof);
+  out.velocities.resize(n, dof);
+  out.accelerations.resize(n, dof);
+  for (int i = 0; i < n; ++i) {
+    out.times(i) = motion.times(keep[i]);
+    out.positions.row(i) = motion.positions.row(keep[i]);
+    out.velocities.row(i) = motion.velocities.row(keep[i]);
+    out.accelerations.row(i) = motion.accelerations.row(keep[i]);
+  }
+  return out;
+}
+
 void writeUtilization(const std::filesystem::path &path, const Samples &samples,
                       const tat::TorqueCertificate &torque,
                       const Eigen::VectorXd &limits) {
@@ -196,6 +235,39 @@ void writeUtilization(const std::filesystem::path &path, const Samples &samples,
     out << samples.times(row);
     for (int axis = 0; axis < limits.size(); ++axis)
       out << "," << std::abs(torque.torques(row, axis)) / limits(axis);
+    out << "\n";
+  }
+}
+
+/// The planned path the curves were drawn on, untimed, one row per
+/// waypoint, in the library's joint order. MoveIt's planning does not
+/// repeat exactly from a seed -- the same query comes back as a
+/// different path on every run -- so the path is recorded with the
+/// curves rather than left to be planned again.
+void writePath(const std::filesystem::path &path,
+               const robot_trajectory::RobotTrajectory &trajectory,
+               const torque_aware_trajectory_ros::Certification &certifier) {
+  const moveit::core::JointModelGroup *group = trajectory.getGroup();
+  const std::vector<std::string> &names = group->getActiveJointModelNames();
+  const int rows = static_cast<int>(trajectory.getWayPointCount());
+  Eigen::MatrixXd positions(rows, static_cast<int>(names.size()));
+  std::vector<double> buffer;
+  for (int row = 0; row < rows; ++row) {
+    trajectory.getWayPoint(row).copyJointGroupPositions(group, buffer);
+    for (int axis = 0; axis < positions.cols(); ++axis)
+      positions(row, axis) = buffer[axis];
+  }
+  const Eigen::MatrixXd ordered = certifier.reorder(names, positions);
+  std::ofstream out(path);
+  if (!out) throw std::runtime_error("cannot write " + path.string());
+  out << "waypoint";
+  for (int axis = 0; axis < ordered.cols(); ++axis) out << ",axis_" << axis + 1;
+  out << "\n";
+  out.precision(17);
+  for (int row = 0; row < ordered.rows(); ++row) {
+    out << row;
+    for (int axis = 0; axis < ordered.cols(); ++axis)
+      out << "," << ordered(row, axis);
     out << "\n";
   }
 }
@@ -224,6 +296,15 @@ int main(int argc, char **argv) {
     const std::vector<double> plot_payloads =
         parameter("plot_payloads_kg", std::vector<double>{0.0, 7.0});
     const double planning_time = parameter("allowed_planning_time", 5.0);
+    // The curves: torque on the controller's interpolation, this often.
+    const double curve_step = parameter("curve_step_s", 1e-3);
+    // When set, the curves are drawn for the trial this file names for
+    // each scene (a demo_queries.yaml from an earlier run) instead of
+    // the rule's pick on this run, so a figure can be redrawn for the
+    // query it already shows. The rule still runs, and the log says
+    // whether it agrees.
+    const std::string curves_queries_yaml =
+        parameter("curves_queries_yaml", std::string());
     // One attempt, not several. MoveIt runs multiple planning attempts
     // in parallel threads and keeps the shortest path; which one wins
     // depends on thread scheduling, and each thread draws from the
@@ -245,6 +326,9 @@ int main(int argc, char **argv) {
     const Scene scene = torque_aware_demo::loadScene(scenarios_yaml);
     const std::vector<Query> queries =
         torque_aware_demo::loadQueries(queries_yaml);
+    std::vector<Query> pinned;
+    if (!curves_queries_yaml.empty())
+      pinned = torque_aware_demo::loadQueries(curves_queries_yaml);
 
     robot_model_loader::RobotModelLoader loader(node, "robot_description");
     const moveit::core::RobotModelPtr model = loader.getModel();
@@ -388,9 +472,25 @@ int main(int argc, char **argv) {
       }
       RCLCPP_INFO(log,
                   "%s: %zu of %zu planned, median difference %.4f s, "
-                  "showing trial %d at %.4f s",
+                  "the rule picks trial %d at %.4f s",
                   scenario.name.c_str(), differences.size(), outcomes.size(),
                   median, selected->query.trial, selected->difference);
+      const Outcome *drawn = selected;
+      if (!pinned.empty()) {
+        drawn = nullptr;
+        for (const Query &query : pinned) {
+          if (query.scenario != scenario.name) continue;
+          for (const Outcome &outcome : outcomes)
+            if (outcome.query.trial == query.trial) drawn = &outcome;
+        }
+        if (drawn == nullptr || !drawn->planned)
+          throw std::runtime_error(curves_queries_yaml +
+                                   " names no planned trial for " +
+                                   scenario.name);
+        RCLCPP_INFO(log, "%s: drawing pinned trial %d (%s the rule's pick)",
+                    scenario.name.c_str(), drawn->query.trial,
+                    drawn == selected ? "the same as" : "NOT");
+      }
 
       chosen << "  - scenario: " << scenario.name << "\n"
              << "    trial: " << selected->query.trial << "\n"
@@ -409,13 +509,19 @@ int main(int argc, char **argv) {
       // change with the load -- that is the whole finding -- but what
       // it asks of the motors does.
       const auto request =
-          requestFor(model, selected->query, planning_time, attempts);
-      const planning_interface::MotionPlanResponse &planned = selected->path;
+          requestFor(model, drawn->query, planning_time, attempts);
+      const planning_interface::MotionPlanResponse &planned = drawn->path;
+      writePath(output_dir / ("path_" + scenario.name + ".csv"),
+                *planned.trajectory, certifier);
 
+      // max_utilization and certified are judged on the controller's
+      // interpolation (utilization_*.csv); the waypoint_ columns at the
+      // waypoints alone (waypoint_utilization_*.csv).
       std::ofstream summary(output_dir /
                             ("curves_" + scenario.name + ".csv"));
-      summary << "method,payload_kg,duration_s,max_utilization,samples,"
-                 "certified\n";
+      summary << "trial,method,payload_kg,duration_s,max_utilization,"
+                 "probes,certified,waypoint_max_utilization,waypoints,"
+                 "waypoint_certified\n";
       summary.precision(9);
       for (double payload : plot_payloads) {
         setPayload(payload);
@@ -425,23 +531,37 @@ int main(int argc, char **argv) {
           Samples samples;
           const Timing timing = time(*adapter, planning_scene, request,
                                      planned, certifier, payload, &samples);
-          const tat::TorqueCertificate torque = certifier.asGiven(
+          const tat::TorqueCertificate at_waypoints = certifier.asGiven(
               samples.times, samples.positions, samples.velocities,
               samples.accelerations, payload);
+          const Samples executed = executedOf(samples, curve_step);
+          const tat::TorqueCertificate torque = certifier.asGiven(
+              executed.times, executed.positions, executed.velocities,
+              executed.accelerations, payload);
           const Eigen::VectorXd limits =
               certifier.modelFor(payload).limits().torque;
           char payload_tag[32];
           std::snprintf(payload_tag, sizeof payload_tag, "%.0fkg", payload);
-          writeUtilization(output_dir / ("utilization_" + scenario.name + "_" +
-                                         name + "_" + payload_tag + ".csv"),
-                           samples, torque, limits);
-          summary << name << "," << payload << "," << timing.duration << ","
-                  << torque.max_utilization << "," << samples.times.size()
-                  << "," << (torque.certified ? "yes" : "no") << "\n";
-          RCLCPP_INFO(log, "%s %s at %.0f kg: %.3f s, peak %.1f%% of limit%s",
+          const std::string stem =
+              scenario.name + "_" + name + "_" + payload_tag + ".csv";
+          writeUtilization(output_dir / ("utilization_" + stem), executed,
+                           torque, limits);
+          writeUtilization(output_dir / ("waypoint_utilization_" + stem),
+                           samples, at_waypoints, limits);
+          summary << drawn->query.trial << "," << name << "," << payload
+                  << "," << timing.duration << "," << torque.max_utilization
+                  << "," << executed.times.size() << ","
+                  << (torque.certified ? "yes" : "no") << ","
+                  << at_waypoints.max_utilization << ","
+                  << samples.times.size() << ","
+                  << (at_waypoints.certified ? "yes" : "no") << "\n";
+          RCLCPP_INFO(log,
+                      "%s %s at %.0f kg: %.3f s, peak %.1f%% of limit as "
+                      "executed%s, %.1f%% at the waypoints",
                       scenario.name.c_str(), name.c_str(), payload,
                       timing.duration, 100.0 * torque.max_utilization,
-                      torque.certified ? "" : "  <-- OVER");
+                      torque.certified ? "" : "  <-- OVER",
+                      100.0 * at_waypoints.max_utilization);
         }
       }
     }

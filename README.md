@@ -12,20 +12,25 @@ torque than it can deliver, under payload.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="ros/torque_aware_demo/results/headline_large_box_7kg_dark.png">
-  <img alt="Highest axis torque as a percentage of its limit, against time, on one path at 7 kg: MoveIt TOTG peaks at 141 % and finishes in 1.33 s; this plugin peaks at 96 % and finishes in 1.43 s." src="ros/torque_aware_demo/results/headline_large_box_7kg_light.png">
+  <img alt="Highest axis torque as a percentage of its limit, against time, on one path at 7 kg, as joint_trajectory_controller executes it: MoveIt TOTG peaks at 362 % and finishes in 1.03 s; this plugin peaks at 99.5 % and finishes in 1.16 s." src="ros/torque_aware_demo/results/headline_large_box_7kg_light.png">
 </picture>
 
-On the same planned path, MoveIt's TOTG asks one axis for 141 % of its
-torque limit; this plugin stays under 100 % and arrives 0.10 s later.
-The figure shows torque at each method's 20 ms samples and was made
-before the plugin began certifying the motion between them (below).
+On the same planned path, MoveIt's TOTG asks one axis for 362 % of its
+torque limit; this plugin stays under 100 % and arrives 0.13 s later.
+Both curves are the motion `joint_trajectory_controller` executes from
+each method's waypoints: its interpolation between them, every 1 ms and
+at every waypoint.
 
 The query was picked by rule, not by eye: `large_box` trial 4. In each
 scene the rule takes the recorded query whose 7 kg duration difference
 between the two methods is closest to that scene's median. Of the three
 scenes' picks, this one's difference, 0.103 s, is the median of the
-three. Each curve is the highest of the seven axes' utilizations at each
-sample. [docs/results.md](docs/results.md#full-torque-curves) has every
+three. MoveIt does not plan the same path twice for a query, even from
+the same seed, so this is a fresh plan of that query, and its path is
+recorded beside the curves in
+[`results/curves_executed/`](ros/torque_aware_demo/results/curves_executed/).
+Each curve is the highest of the seven axes' utilizations at each
+instant. [docs/results.md](docs/results.md#full-torque-curves) has every
 axis, unloaded and at 7 kg, for all three scenes.
 
 ## Results
