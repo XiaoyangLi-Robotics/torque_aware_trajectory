@@ -39,6 +39,13 @@ ros2 service call /certify_trajectory \
   torque_aware_trajectory_ros/srv/CertifyTrajectory "{...}"
 ```
 
+The launch file's arguments are `urdf` and `inertia_yaml`, the arm,
+defaulting to the library's KUKA model and per-link inertia file, as
+the MoveIt plugin uses them; `payload_kg`, 7.0 by default; and
+`controller_recheck`, true by default. The library's install location
+is recorded when this package is built, since the library lives in a
+prefix of its own.
+
 The request is a `JointTrajectory` and a payload mass. What comes back
 depends on what went in, and the `message` field always says which:
 
@@ -57,8 +64,11 @@ depends on what went in, and the `message` field always says which:
   positions alone. It is probed every 0.1 ms. Nothing is
   differentiated for this, because the controller does not
   differentiate either. A straight line that bends at a point has a
-  velocity step there, so it is never certified. The move from the
-  arm's state to the first point is not judged.
+  velocity step there, which no arm can follow, so a trajectory with
+  positions alone is never certified: send velocities and
+  accelerations with every point, and the quintic through them is
+  judged. The move from the arm's state to the first point is not
+  judged.
 * **A path with no timing** -- every point at time zero -- has no
   torque, and nothing is judged. Saying so is more useful than
   inventing a timing and reporting on that.
@@ -127,7 +137,11 @@ ros2 param set /move_group <namespace>.payload_kg 7.0
 ros2 param set /torque_certifier payload_kg 7.0
 ```
 
-The next trajectory is timed for the new load. A negative or
+The next trajectory is timed for the new load. Every other parameter,
+`controller_recheck` included, is read when the node starts:
+`ros2 param set` on one of them changes nothing until the node is
+restarted, for instance with `controller_recheck:=false` on the launch
+command. A negative or
 non-finite value is refused and the old payload stays in force: a
 rejected change must never leave the arm certified against a load
 nobody asked for. Models are cached per payload, keyed to the gram, so

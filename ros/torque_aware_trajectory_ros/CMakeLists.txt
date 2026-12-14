@@ -56,6 +56,18 @@ install(TARGETS torque_aware_certification torque_aware_adapters
   RUNTIME DESTINATION bin)
 install(TARGETS certify_trajectory_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
+# Where the library installed its model and configuration, for the
+# launch file's defaults. The library lives in a prefix of its own, so
+# this package cannot find it from its own share directory.
+get_filename_component(TAT_LIBRARY_SHARE
+  "${torque_aware_DIR}/../../../share/torque_aware" ABSOLUTE)
+if(NOT EXISTS "${TAT_LIBRARY_SHARE}/models/kuka_iiwa/model.urdf")
+  message(FATAL_ERROR "the library's model is not at ${TAT_LIBRARY_SHARE}")
+endif()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/torque_aware_share.txt"
+  "${TAT_LIBRARY_SHARE}\n")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/torque_aware_share.txt"
+  DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
