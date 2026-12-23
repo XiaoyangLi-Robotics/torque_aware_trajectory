@@ -54,12 +54,12 @@ class Certification {
     /// and there may be no file to open.
     std::string robot_description;
     /// The limits, as a file in the library's own format; see
-    /// config/kuka_iiwa_limits.yaml. When given, the four parameters
-    /// below are not read.
+    /// config/kuka_iiwa_limits.yaml.
     std::string limits_yaml;
     /// Or the limits stated as parameters: the joints, where the numbers
     /// were published, and one number per joint in the order of the
-    /// names. All four or none. The names are what ties a number to an
+    /// names. All four, or none and limits_yaml; both are refused, so that
+    /// there is never a question of which one was used. The names are what ties a number to an
     /// axis; without them seven numbers fit any seven-axis arm.
     std::vector<std::string> limits_joint_names;
     std::string limits_source;

@@ -127,17 +127,15 @@ under the adapter's own name:
 ```yaml
 torque_aware_time_parameterization:
   payload_kg: 7.0
-  limits_joint_names: [lbr_iiwa_joint_1, lbr_iiwa_joint_2, lbr_iiwa_joint_3,
-                       lbr_iiwa_joint_4, lbr_iiwa_joint_5, lbr_iiwa_joint_6,
-                       lbr_iiwa_joint_7]
-  limits_source: "KUKA LBR iiwa 7 R800, published figures"
-  torque_limits_nm: [176.0, 176.0, 110.0, 110.0, 110.0, 40.0, 40.0]
-  velocity_limits_rad_s: [1.71, 1.71, 1.75, 2.27, 2.44, 3.14, 3.14]
+  limits_yaml: /path/to/config/kuka_iiwa_limits.yaml
   acceleration_limit_rad_s2: 60.0
   sample_period_s: 0.02
 ```
 
-`config/torque_certification.yaml` is the full list with comments.
+`config/torque_certification.yaml` is the full list with comments. The
+limits can also be stated as parameters, `limits_joint_names`,
+`limits_source`, `torque_limits_nm` and `velocity_limits_rad_s`, in
+place of `limits_yaml`.
 
 **The payload can be changed while the node runs.** It is the one thing
 about a cell that changes between one motion and the next, so it is

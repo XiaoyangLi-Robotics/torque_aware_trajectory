@@ -178,25 +178,32 @@ TEST(Service, CertifiesTheArmItsLimitsAreFor) {
             (std::vector<double>{176, 176, 110, 110, 110, 40, 40}));
 }
 
+/// The shipped configuration names no arm, so on its own it is not enough
+/// to start with: there are no KUKA limits to fall back to.
+TEST(Service, DoesNotStartWithoutLimits) {
+  Service service(kukaUrdf(), "");
+  ASSERT_FALSE(service.ready());
+  EXPECT_TRUE(service.failed());
+  EXPECT_NE(service.log().find("no limits"), std::string::npos)
+      << service.log();
+}
+
 /// The failure this guards against: seven numbers fit any seven axes, so
 /// the node came up and certified another arm against KUKA's limits.
 TEST(Service, DoesNotStartForAnArmItsLimitsAreNotFor) {
   const std::string other =
       replaced(kukaUrdf(), "lbr_iiwa_joint_", "other_arm_joint_");
-  for (const std::string &limits : {std::string(), limitsFile(kukaLimits())}) {
-    Service service(other, limits);
-    if (service.ready()) {
-      const auto response = service.ask(slowMove("other_arm_joint_"));
-      ADD_FAILURE() << "the node came up for an arm it has no limits for, and "
-                       "answered certified="
-                    << (response.certified ? "true" : "false") << " against "
-                    << response.torque_limit_nm.front() << " Nm on joint 1";
-      continue;
-    }
-    EXPECT_TRUE(service.failed()) << "it must say so with its exit code";
-    EXPECT_NE(service.log().find("other_arm_joint_1"), std::string::npos)
-        << service.log();
+  Service service(other, limitsFile(kukaLimits()));
+  if (service.ready()) {
+    const auto response = service.ask(slowMove("other_arm_joint_"));
+    FAIL() << "the node came up for an arm it has no limits for, and answered "
+              "certified="
+           << (response.certified ? "true" : "false") << " against "
+           << response.torque_limit_nm.front() << " Nm on joint 1";
   }
+  EXPECT_TRUE(service.failed()) << "it must say so with its exit code";
+  EXPECT_NE(service.log().find("other_arm_joint_1"), std::string::npos)
+      << service.log();
 }
 
 int main(int argc, char **argv) {

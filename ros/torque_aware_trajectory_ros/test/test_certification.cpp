@@ -126,6 +126,14 @@ TEST(Limits, OfOneArmAreRefusedByAnother) {
   }
 }
 
+/// Two sets of limits, and no telling from outside which one counted.
+TEST(Limits, GivenTwiceAreRefused) {
+  auto parameters = realLimits();
+  parameters.emplace_back("limits_yaml",
+                          modelDirectory() + "/config/kuka_iiwa_limits.yaml");
+  EXPECT_THROW(certificationWith(parameters), std::runtime_error);
+}
+
 /// The speed check and the retiming use the velocity limits outside the
 /// model, so matching names inside the model alone is not enough.
 TEST(Limits, FollowTheirJointWhateverTheOrder) {

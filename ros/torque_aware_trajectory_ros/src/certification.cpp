@@ -101,6 +101,14 @@ Certification::Parameters Certification::Parameters::declare(
         "URDF's own effort limits are not used -- on the bundled arm they "
         "are a 300 Nm placeholder on every axis, which would certify "
         "almost anything.");
+  if (!parameters.limits_yaml.empty() &&
+      (!parameters.limits_joint_names.empty() ||
+       !parameters.limits_source.empty() ||
+       parameters.torque_limits_nm.size() != 0 ||
+       parameters.velocity_limits_rad_s.size() != 0))
+    throw std::runtime_error(
+        "limits are given twice, as limits_yaml (" + parameters.limits_yaml +
+        ") and as parameters; give one of the two");
   if (parameters.limits_yaml.empty() && parameters.limits_joint_names.empty())
     throw std::runtime_error(
         "torque_limits_nm and velocity_limits_rad_s are given without "

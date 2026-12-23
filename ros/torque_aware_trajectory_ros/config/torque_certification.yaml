@@ -1,30 +1,17 @@
-# What the certifier holds the arm to.
+# How the certifier judges, whatever the arm.
 #
-# The torque limits are KUKA's published per-axis figures for the
-# LBR iiwa 7 R800, not the URDF's: the model that ships with
-# pybullet_data states 300 Nm on every axis, which is a placeholder.
-# Loading refuses limits of exactly 300 Nm on every joint for that
-# reason, here as in the library.
+# The limits are not here. They belong to one arm, so they come from a
+# file that names its joints and says where each number was published:
+# limits_yaml, which the launch file fills in. For the default arm that
+# is the library's config/kuka_iiwa_limits.yaml, the same file the MoveIt
+# plugin reads in the demo. The node does not start without limits, or
+# for a robot whose joints are not exactly the ones they name.
 #
-# Two ways to give the limits. Either name a limits file in the library's
-# format, which records where each number was published, and which wins
-# over what is stated here:
-#
-#   limits_yaml: "/path/to/config/kuka_iiwa_limits.yaml"
-#
-# or state them here, with the joint each one belongs to and where they
-# come from. Either way they are matched to the robot by joint name, and
-# the node refuses to start for a robot whose joints are not exactly
-# these.
+# They can be stated as parameters instead of a file: limits_joint_names,
+# limits_source, torque_limits_nm and velocity_limits_rad_s, one number
+# per name. Giving both is refused.
 /**:
   ros__parameters:
-    limits_joint_names: [lbr_iiwa_joint_1, lbr_iiwa_joint_2, lbr_iiwa_joint_3,
-                         lbr_iiwa_joint_4, lbr_iiwa_joint_5, lbr_iiwa_joint_6,
-                         lbr_iiwa_joint_7]
-    limits_source: "KUKA LBR iiwa 7 R800, published; see the library's config/kuka_iiwa_limits.yaml"
-    torque_limits_nm: [176.0, 176.0, 110.0, 110.0, 110.0, 40.0, 40.0]
-    velocity_limits_rad_s: [1.71, 1.71, 1.75, 2.27, 2.44, 3.14, 3.14]
-
     # TOPP-RA needs some bound on acceleration for the problem to be
     # well posed at a standstill. 60 rad/s^2 is what the prototype
     # experiment used.

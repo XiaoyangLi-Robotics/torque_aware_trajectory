@@ -3,8 +3,8 @@
     ros2 launch torque_aware_trajectory_ros certify_trajectory.launch.py
 
 The defaults are the arm the library was aligned against: the library's
-own URDF and its per-link inertia file, the same two the MoveIt plugin
-uses in the demo, and the limits in config/torque_certification.yaml.
+own URDF, its limits file and its per-link inertia file, the same three the
+MoveIt plugin uses in the demo.
 
 For another arm, give urdf and limits_yaml together. An urdf without
 limits is refused here, before anything starts: the limits would be the
@@ -40,6 +40,11 @@ def library_share(package):
         return handle.read().strip()
 
 
+def kuka_limits(package):
+    return os.path.join(library_share(package), "config",
+                        "kuka_iiwa_limits.yaml")
+
+
 def kuka_urdf(package):
     return os.path.join(library_share(package), "models", "kuka_iiwa",
                         "model.urdf")
@@ -54,11 +59,14 @@ def setup(context, *args, **kwargs):
                        ("inertia_yaml", inertia)):
         if path and not os.path.isfile(path):
             raise RuntimeError(f"{name}: no such file: {path}")
-    if not limits and not os.path.samefile(urdf, kuka_urdf(package)):
-        raise RuntimeError(
-            f"urdf is {urdf}, but no limits_yaml was given for it. The "
-            "default limits are the KUKA LBR iiwa 7 R800's; give this arm's "
-            "own as limits_yaml:=<file>")
+    if not limits:
+        if os.path.samefile(urdf, kuka_urdf(package)):
+            limits = kuka_limits(package)
+        else:
+            raise RuntimeError(
+                f"urdf is {urdf}, but no limits_yaml was given for it. The "
+                "default limits are the KUKA LBR iiwa 7 R800's; give this "
+                "arm's own as limits_yaml:=<file>")
     return [
         Node(
             package="torque_aware_trajectory_ros",
@@ -69,7 +77,7 @@ def setup(context, *args, **kwargs):
                 os.path.join(package, "config", "torque_certification.yaml"),
                 {
                     "robot_description": read(urdf),
-                    **({"limits_yaml": limits} if limits else {}),
+                    "limits_yaml": limits,
                     "inertia_yaml": inertia,
                     "payload_kg": float(
                         LaunchConfiguration("payload_kg").perform(context)),
@@ -94,9 +102,8 @@ def generate_launch_description():
             "limits_yaml", default_value="",
             description="the arm's torque and velocity limits by joint "
                         "name, in the format of the library's "
-                        "config/kuka_iiwa_limits.yaml; empty for the ones in "
-                        "config/torque_certification.yaml, which are the "
-                        "default urdf's"),
+                        "config/kuka_iiwa_limits.yaml, which is the default "
+                        "for the default urdf"),
         DeclareLaunchArgument(
             "inertia_yaml",
             default_value=os.path.join(share, "config",
