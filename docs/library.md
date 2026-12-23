@@ -101,6 +101,7 @@ not have:
 | `controller_interpolation` | the controller's quintic meets every waypoint, the probes find its acceleration peaks, and stretching time scales it exactly; the cubic and the straight line it uses when waypoints carry less are chosen as it chooses them; the controller recheck is off unless asked for, and on 40 loaded trials it leaves the motion between the waypoints inside the limits on a 0.02 ms scan, never shortens anything, and refuses what gravity alone overloads |
 | `limits` | limits reach the joint they name whatever order they come in, and are refused when a name is missing, extra, repeated or absent, or a number or the source is left out; only revolute joints with a range are accepted |
 | `refusals` | NaN and infinity are refused wherever a number comes in -- limits, payload, centre of mass, inertias, times, positions, velocities, accelerations, settings -- and as a torque; waypoint times have to increase |
+| `payload` | a payload hangs on a link the arm has, and ends up in the right place when that link is away from its joint and turned against it |
 
 The demo package's `test_controller_quintic` checks the library's
 quintic, cubic and straight line against the controller's own compiled

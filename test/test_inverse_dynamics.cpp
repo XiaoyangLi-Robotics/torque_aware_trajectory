@@ -39,7 +39,8 @@ TEST(InverseDynamics, MatchesPyBulletAtEveryPayload) {
   ASSERT_EQ(golden.rows.size(), 600u);
 
   for (const double payload : {0.0, 2.0, 7.0}) {
-    const tat::RobotModel robot(urdf(), limits(), payload, inertiaConfig());
+    const tat::RobotModel robot(urdf(), limits(), tat_test::kukaPayload(payload),
+                                inertiaConfig());
     ASSERT_EQ(robot.dof(), kDof);
     std::vector<double> relative, absolute;
     double worst_torque = 0.0;
@@ -111,8 +112,10 @@ TEST(RobotModel, PayloadLoadsTheArm) {
   const Eigen::VectorXd zero = Eigen::VectorXd::Zero(kDof);
   Eigen::VectorXd extended(kDof);
   extended << 0.0, 1.5, 0.0, -0.3, 0.0, 0.2, 0.0;  // arm out, worst moment arm
-  const tat::RobotModel empty(urdf(), limits(), 0.0, inertiaConfig());
-  const tat::RobotModel loaded(urdf(), limits(), 7.0, inertiaConfig());
+  const tat::RobotModel empty(urdf(), limits(), tat_test::kukaPayload(0.0),
+                              inertiaConfig());
+  const tat::RobotModel loaded(urdf(), limits(), tat_test::kukaPayload(7.0),
+                               inertiaConfig());
   EXPECT_EQ(empty.dof(), loaded.dof());
   const double shoulder_empty =
       std::abs(empty.inverseDynamics(extended, zero, zero)(1));

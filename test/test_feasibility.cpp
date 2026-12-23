@@ -92,7 +92,8 @@ TEST(Feasibility, EveryRuleAgainstThePrototype) {
   const tat::Limits limits =
       tat::Limits::fromYaml(repoFile("config/kuka_iiwa_limits.yaml"), kDof);
   const tat::RobotModel arm(repoFile("models/kuka_iiwa/model.urdf"), limits,
-                            0.0, repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
+                            tat_test::kukaPayload(0.0),
+                            repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
 
   std::map<std::string, std::shared_ptr<tat::CollisionChecker>> scenes;
   for (const auto &entry : golden.at("scenes").as_object()) {

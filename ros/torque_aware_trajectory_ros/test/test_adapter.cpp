@@ -92,7 +92,10 @@ std::shared_ptr<robot_trajectory::RobotTrajectory> plannedPath(
 rclcpp::Node::SharedPtr configuredNode(double payload_kg,
                                        bool placeholder_limits = false,
                                        const std::string &description =
-                                           urdfText()) {
+                                           urdfText(),
+                                       const std::string &inertia = "urdf",
+                                       const std::string &end_effector =
+                                           "lbr_iiwa_link_7") {
   const std::vector<double> torque =
       placeholder_limits
           ? std::vector<double>{300.0, 300.0, 300.0, 300.0, 300.0, 300.0, 300.0}
@@ -100,6 +103,8 @@ rclcpp::Node::SharedPtr configuredNode(double payload_kg,
   rclcpp::NodeOptions options;
   options.parameter_overrides({
       rclcpp::Parameter("robot_description", description),
+      rclcpp::Parameter("inertia_yaml", inertia),
+      rclcpp::Parameter("end_effector_link", end_effector),
       rclcpp::Parameter("limits_joint_names",
                         std::vector<std::string>{
                             "lbr_iiwa_joint_1", "lbr_iiwa_joint_2",
@@ -220,6 +225,30 @@ TEST(Adapter, RefusesToTimeAnythingWhenItsLimitsAreThePlaceholder) {
   // through as if it had checked.
   EXPECT_EQ(response.error_code.val,
             moveit_msgs::msg::MoveItErrorCodes::FAILURE);
+}
+
+/// The same rules as the service: no guessing which inertias the arm has,
+/// or what a payload hangs on.
+TEST(Adapter, RefusesToTimeWithoutAnInertiaSourceOrAnEndEffector) {
+  const std::vector<rclcpp::Node::SharedPtr> nodes = {
+      configuredNode(0.0, false, urdfText(), /*inertia=*/""),
+      configuredNode(2.0, false, urdfText(), "urdf", /*end_effector=*/""),
+      configuredNode(0.0, false, urdfText(), "urdf", "tool0")};
+  Loader loader;
+  for (const auto &node : nodes) {
+    auto adapter = loader.load();
+    adapter->initialize(node, "");
+    planning_interface::MotionPlanRequest request;
+    request.group_name = "manipulator";
+    planning_interface::MotionPlanResponse response;
+    response.trajectory = plannedPath(robotModel());
+    response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+    adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+    EXPECT_EQ(response.error_code.val,
+              moveit_msgs::msg::MoveItErrorCodes::FAILURE)
+        << node->get_name();
+    EXPECT_EQ(response.trajectory->getWayPointCount(), 3u);
+  }
 }
 
 /// A waypoint that is not a number was dropped as a repeat of the one

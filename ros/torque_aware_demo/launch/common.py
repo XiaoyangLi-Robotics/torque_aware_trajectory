@@ -35,9 +35,11 @@ def robot_description_semantic():
 
 
 def torque_parameters(namespace):
-    """The two paths the YAML cannot know, because they depend on where
-    the library was installed."""
+    """Which arm it is: the two paths the YAML cannot know, because they
+    depend on where the library was installed, and the link the payload
+    is fixed to."""
     return {
         f"{namespace}.limits_yaml": config("kuka_iiwa_limits.yaml"),
         f"{namespace}.inertia_yaml": config("kuka_iiwa_pybullet_inertia.yaml"),
+        f"{namespace}.end_effector_link": "lbr_iiwa_link_7",
     }

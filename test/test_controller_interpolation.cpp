@@ -34,7 +34,8 @@ tat::RobotModel arm(double payload) {
   return tat::RobotModel(
       repoFile("models/kuka_iiwa/model.urdf"),
       tat::Limits::fromYaml(repoFile("config/kuka_iiwa_limits.yaml"), kDof),
-      payload, repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
+      tat_test::kukaPayload(payload),
+      repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
 }
 
 tat::TrajectoryCertifier::Request loadedRequest(const boost::json::value &json,
@@ -213,7 +214,8 @@ TEST(ControllerRecheck, RefusesWhatSlowingDownCannotFix) {
       tat::Limits::checked(kuka.joint_names, kuka.velocity,
                            Eigen::VectorXd::Constant(kDof, 20.0),
                            "20 Nm, made up for this test"),
-      7.0, repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
+      tat_test::kukaPayload(7.0),
+      repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
   const auto w = waypointsFor(loadedRequests(loaded, 1).front());
   tat::ControllerRecheck recheck;
   const auto result = recheck.run(w, {&underpowered});

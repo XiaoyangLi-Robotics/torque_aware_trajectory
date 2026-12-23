@@ -11,8 +11,8 @@
 # infinite number anywhere in the request is refused.
 trajectory_msgs/JointTrajectory trajectory
 
-# The mass at the end effector, in kg. Negative means "whatever this
-# node was configured with".
+# The mass fixed to the node's end_effector_link, in kg. Negative means
+# "whatever this node was configured with".
 float64 payload_kg -1.0
 
 # Return a torque-feasible retiming of the same path in `retimed`.

@@ -36,7 +36,7 @@ tat::Limits limits() {
 
 tat::RobotModel arm(double payload) {
   return tat::RobotModel(repoFile("models/kuka_iiwa/model.urdf"), limits(),
-                         payload,
+                         tat_test::kukaPayload(payload),
                          repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
 }
 

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 #include <stdexcept>
 
 #include <rcl_interfaces/msg/set_parameters_result.hpp>
@@ -69,6 +70,8 @@ Certification::Parameters Certification::Parameters::declare(
       parameterOr<std::string>(node, scope + "limits_yaml", "");
   parameters.inertia_yaml =
       parameterOr<std::string>(node, scope + "inertia_yaml", "");
+  parameters.end_effector_link =
+      parameterOr<std::string>(node, scope + "end_effector_link", "");
   parameters.limits_joint_names = parameterOr<std::vector<std::string>>(
       node, scope + "limits_joint_names", {});
   parameters.limits_source =
@@ -121,6 +124,10 @@ Certification::Parameters Certification::Parameters::declare(
         "torque_limits_nm and velocity_limits_rad_s are given without "
         "limits_joint_names, so there is no telling whose limits they are: "
         "name the joints, in the order of the numbers, or give limits_yaml");
+  if (parameters.inertia_yaml.empty())
+    throw std::runtime_error(
+        "no inertia source: give inertia_yaml, either a file of per-link "
+        "inertias or the word urdf for the ones in robot_description");
   requireFinite(parameters.acceleration_limit_rad_s2,
                 "acceleration_limit_rad_s2");
   requireFinite(parameters.payload_kg, "payload_kg");
@@ -167,6 +174,24 @@ Certification::Certification(Parameters parameters)
   limits_ = arm.limits();
 }
 
+std::string Certification::describe() const {
+  std::ostringstream text;
+  text << "limits from: " << limits_.source << "; inertias from: "
+       << (parameters_.inertia_yaml == Parameters::kUrdfInertia
+               ? std::string("the URDF")
+               : parameters_.inertia_yaml)
+       << "; ";
+  if (parameters_.end_effector_link.empty())
+    text << "no end_effector_link, so no payload";
+  else
+    text << "payload on link " << parameters_.end_effector_link
+         << " with its centre of mass at ("
+         << parameters_.payload_offset_m.x() << ", "
+         << parameters_.payload_offset_m.y() << ", "
+         << parameters_.payload_offset_m.z() << ") m";
+  return text.str();
+}
+
 double Certification::payloadOrDefault(double requested) const {
   if (!std::isfinite(requested))
     throw std::invalid_argument("a payload has to be a finite mass");
@@ -183,6 +208,9 @@ void Certification::setPayload(double payload_kg) {
     throw std::invalid_argument("a payload has to be a finite mass");
   if (payload_kg < 0.0)
     throw std::invalid_argument("a payload cannot have negative mass");
+  if (payload_kg > 0.0 && parameters_.end_effector_link.empty())
+    throw std::invalid_argument(
+        "a payload needs end_effector_link, the link it is fixed to");
   const std::lock_guard<std::mutex> lock(mutex_);
   payload_kg_ = payload_kg;
 }
@@ -227,13 +255,20 @@ const tat::RobotModel &Certification::modelFor(double payload_kg) const {
     throw std::invalid_argument("a payload has to be a finite mass");
   if (payload_kg < 0.0)
     throw std::invalid_argument("a payload cannot have negative mass");
+  if (payload_kg > 0.0 && parameters_.end_effector_link.empty())
+    throw std::invalid_argument(
+        "a payload needs end_effector_link, the link it is fixed to");
   const long key = std::lround(payload_kg * 1000.0);
   const std::lock_guard<std::mutex> lock(mutex_);
   const auto found = models_.find(key);
   if (found != models_.end()) return *found->second;
   auto model = std::make_unique<tat::RobotModel>(tat::RobotModel::fromXml(
-      parameters_.robot_description, limits_, payload_kg,
-      parameters_.inertia_yaml, parameters_.payload_offset_m));
+      parameters_.robot_description, limits_,
+      {payload_kg, parameters_.end_effector_link,
+       parameters_.payload_offset_m},
+      parameters_.inertia_yaml == Parameters::kUrdfInertia
+          ? std::string()
+          : parameters_.inertia_yaml));
   const tat::RobotModel &reference = *model;
   models_.emplace(key, std::move(model));
   return reference;

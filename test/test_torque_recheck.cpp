@@ -34,7 +34,8 @@ tat::RobotModel arm(double payload) {
   return tat::RobotModel(
       repoFile("models/kuka_iiwa/model.urdf"),
       tat::Limits::fromYaml(repoFile("config/kuka_iiwa_limits.yaml"), kDof),
-      payload, repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
+      tat_test::kukaPayload(payload),
+      repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
 }
 
 struct Trial {
@@ -161,7 +162,8 @@ TEST(TorqueRecheck, RefusesWhatSlowingDownCannotFix) {
       tat::Limits::checked(kuka.joint_names, kuka.velocity,
                            Eigen::VectorXd::Constant(kDof, 20.0),
                            "20 Nm, made up for this test"),
-      7.0, repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
+      tat_test::kukaPayload(7.0),
+      repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
   const std::vector<Trial> trials = loadedTrials(1);
   ASSERT_FALSE(trials.empty());
 

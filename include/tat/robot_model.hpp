@@ -78,13 +78,22 @@ struct InertiaOverride {
   static InertiaOverride fromYaml(const std::string &path, double payload_kg);
 };
 
+/// What the arm carries, and where.
+struct Payload {
+  double mass_kg = 0.0;
+  /// The link it is rigidly fixed to, by its name in the URDF. There is no
+  /// default: a payload without a link is refused, and so is a name that
+  /// is not one of the model's links, payload or not.
+  std::string link;
+  /// Its centre of mass, in that link's own frame, in metres.
+  Eigen::Vector3d center_of_mass = {0.0, 0.0, 0.0};
+};
+
 /// The arm, optionally carrying a payload, and its inverse dynamics.
 ///
-/// A payload is a rigid point mass on a fixed joint at the end
-/// effector, exactly as the prototype models it: the same extra link is
-/// spliced into the same URDF text and the whole thing is re-parsed, so
-/// the payload shifts the combined centre of mass and inertia the way a
-/// real link does rather than being folded into link 7 by hand.
+/// A payload is a rigid point mass fixed to one of the arm's links, as
+/// the prototype models it: without an inertia file, the same extra link
+/// is spliced into the same URDF text and the whole thing is re-parsed.
 ///
 /// The limits have to name exactly this arm's movable joints, in any
 /// order, and every joint has to be a revolute one with a range: a
@@ -92,7 +101,7 @@ struct InertiaOverride {
 /// inertia that is not a finite number is refused.
 class RobotModel {
  public:
-  /// payload_mass_kg == 0 loads the URDF untouched, which is what the
+  /// A payload of 0 kg loads the URDF untouched, which is what the
   /// prototype does, so the unloaded case is the identical body rather
   /// than a zero-mass link.
   /// inertia_override_path: a config file of per-link rigid-body
@@ -102,9 +111,8 @@ class RobotModel {
   /// prototype did, so the golden tests pass
   /// config/kuka_iiwa_pybullet_inertia.yaml here.
   RobotModel(const std::string &urdf_path, const Limits &limits,
-             double payload_mass_kg = 0.0,
-             const std::string &inertia_override_path = {},
-             const Eigen::Vector3d &payload_offset = {0.0, 0.0, 0.05});
+             const Payload &payload = {},
+             const std::string &inertia_override_path = {});
   /// The same, from a URDF already in memory. A ROS node has one: the
   /// description arrives as a parameter, not as a file it can open, and
   /// in a deployed system there may be no file -- the description is
@@ -112,10 +120,8 @@ class RobotModel {
   /// if the model will also be used for collision geometry; inverse
   /// dynamics never reads a mesh.
   static RobotModel fromXml(const std::string &urdf_xml, const Limits &limits,
-                            double payload_mass_kg = 0.0,
+                            const Payload &payload = {},
                             const std::string &inertia_override_path = {},
-                            const Eigen::Vector3d &payload_offset =
-                                {0.0, 0.0, 0.05},
                             const std::string &mesh_directory = {});
 
   ~RobotModel();
@@ -132,7 +138,7 @@ class RobotModel {
   const Limits &limits() const { return limits_; }
   const pinocchio::Model &model() const { return *model_; }
   pinocchio::Model &model() { return *model_; }
-  double payloadMass() const { return payload_mass_; }
+  const Payload &payload() const { return payload_; }
   /// Where the URDF was read from, and the directory its mesh paths are
   /// relative to -- the collision checker needs both to load the same
   /// meshes this model's links were built from.
@@ -148,8 +154,6 @@ class RobotModel {
   /// model; it is not part of the model's state.
   pinocchio::Data &mutableData() const { return *data_; }
 
-  /// The end-effector link the payload hangs from.
-  static constexpr const char *kEndEffectorLink = "lbr_iiwa_link_7";
   /// What the bundled URDF claims every axis can produce. Limits that say
   /// so for every joint are refused; one axis that really has 300 Nm is
   /// not.
@@ -159,12 +163,11 @@ class RobotModel {
   std::unique_ptr<pinocchio::Model> model_;
   mutable std::unique_ptr<pinocchio::Data> data_;
   Limits limits_;
-  double payload_mass_;
+  Payload payload_;
   struct FromXml {};
   RobotModel(FromXml, const std::string &urdf_xml, const Limits &limits,
-             double payload_mass_kg,
+             const Payload &payload,
              const std::string &inertia_override_path,
-             const Eigen::Vector3d &payload_offset,
              const std::string &urdf_path,
              const std::string &mesh_directory);
   std::string urdf_path_, mesh_directory_;

@@ -53,10 +53,12 @@ int main(int argc, char **argv) {
   const auto limits =
       tat::Limits::fromYaml(repoFile("config/kuka_iiwa_limits.yaml"), kDof);
   const tat::RobotModel empty_arm(
-      repoFile("models/kuka_iiwa/model.urdf"), limits, 0.0,
+      repoFile("models/kuka_iiwa/model.urdf"), limits,
+      tat_test::kukaPayload(0.0),
       repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
   const tat::RobotModel loaded_arm(
-      repoFile("models/kuka_iiwa/model.urdf"), limits, 7.0,
+      repoFile("models/kuka_iiwa/model.urdf"), limits,
+      tat_test::kukaPayload(7.0),
       repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
 
   std::vector<double> all, certify_all;

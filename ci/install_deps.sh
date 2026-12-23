@@ -54,6 +54,7 @@ apt-get install -y --no-install-recommends \
   libeigen3-dev libyaml-cpp-dev libboost-json-dev libgtest-dev \
   python3-colcon-common-extensions \
   ros-jazzy-ament-cmake-gtest \
+  ros-jazzy-ament-cmake-pytest ros-jazzy-launch-ros \
   ros-jazzy-rclcpp-components \
   ros-jazzy-pinocchio ros-jazzy-coal ros-jazzy-toppra \
   "${pinned_moveit[@]}" \

@@ -149,6 +149,15 @@ std::string limitsFile(const std::string &path) {
   return "    limits_yaml: " + quoted(path) + "\n";
 }
 
+/// The arm's inertias and what its payload hangs on, as the launch file
+/// fills them in.
+std::string kukaBody() {
+  return "    inertia_yaml: " +
+         quoted(std::string(TAT_MODEL_DIR) +
+                "/config/kuka_iiwa_pybullet_inertia.yaml") +
+         "\n    end_effector_link: lbr_iiwa_link_7\n";
+}
+
 /// A small move from rest to rest, slow enough for the empty arm.
 CertifyTrajectory::Request slowMove(const std::string &joint_prefix) {
   CertifyTrajectory::Request request;
@@ -171,7 +180,7 @@ CertifyTrajectory::Request slowMove(const std::string &joint_prefix) {
 }  // namespace
 
 TEST(Service, CertifiesTheArmItsLimitsAreFor) {
-  Service service(kukaUrdf(), limitsFile(kukaLimits()));
+  Service service(kukaUrdf(), limitsFile(kukaLimits()) + kukaBody());
   ASSERT_TRUE(service.ready()) << service.log();
   const auto response = service.ask(slowMove("lbr_iiwa_joint_"));
   EXPECT_TRUE(response.certified) << response.message;
@@ -182,11 +191,40 @@ TEST(Service, CertifiesTheArmItsLimitsAreFor) {
 /// The shipped configuration names no arm, so on its own it is not enough
 /// to start with: there are no KUKA limits to fall back to.
 TEST(Service, DoesNotStartWithoutLimits) {
-  Service service(kukaUrdf(), "");
+  Service service(kukaUrdf(), kukaBody());
   ASSERT_FALSE(service.ready());
   EXPECT_TRUE(service.failed());
   EXPECT_NE(service.log().find("no limits"), std::string::npos)
       << service.log();
+}
+
+/// Without a word about inertias the node used the URDF's, which on this
+/// arm are not the ones it is certified with.
+TEST(Service, DoesNotStartWithoutAnInertiaSource) {
+  for (const std::string &extra :
+       {std::string(), std::string("    inertia_yaml: \"\"\n")}) {
+    Service service(kukaUrdf(),
+                    limitsFile(kukaLimits()) +
+                        "    end_effector_link: lbr_iiwa_link_7\n" + extra);
+    ASSERT_FALSE(service.ready());
+    EXPECT_TRUE(service.failed());
+    EXPECT_NE(service.log().find("inertia_yaml"), std::string::npos)
+        << service.log();
+  }
+}
+
+TEST(Service, RefusesAPayloadWithNowhereToHangIt) {
+  Service service(kukaUrdf(), limitsFile(kukaLimits()) +
+                                  "    inertia_yaml: urdf\n"
+                                  "    payload_kg: 0.0\n");
+  ASSERT_TRUE(service.ready()) << service.log();
+  auto request = slowMove("lbr_iiwa_joint_");
+  EXPECT_TRUE(service.ask(request).certified);
+  request.payload_kg = 2.0;
+  const auto response = service.ask(request);
+  EXPECT_FALSE(response.certified);
+  EXPECT_NE(response.message.find("end_effector_link"), std::string::npos)
+      << response.message;
 }
 
 /// The failure this guards against: seven numbers fit any seven axes, so
@@ -194,7 +232,7 @@ TEST(Service, DoesNotStartWithoutLimits) {
 TEST(Service, DoesNotStartForAnArmItsLimitsAreNotFor) {
   const std::string other =
       replaced(kukaUrdf(), "lbr_iiwa_joint_", "other_arm_joint_");
-  Service service(other, limitsFile(kukaLimits()));
+  Service service(other, limitsFile(kukaLimits()) + kukaBody());
   if (service.ready()) {
     const auto response = service.ask(slowMove("other_arm_joint_"));
     FAIL() << "the node came up for an arm it has no limits for, and answered "
@@ -215,7 +253,7 @@ constexpr double kInf = std::numeric_limits<double>::infinity();
 /// Whatever is not a number is refused in the answer, with nothing
 /// judged and nothing retimed from it.
 TEST(Service, RefusesWhatIsNotANumber) {
-  Service service(kukaUrdf(), limitsFile(kukaLimits()));
+  Service service(kukaUrdf(), limitsFile(kukaLimits()) + kukaBody());
   ASSERT_TRUE(service.ready()) << service.log();
   const auto refused = [&service](const CertifyTrajectory::Request &request,
                                   const std::string &what) {
@@ -256,7 +294,7 @@ TEST(Service, RefusesWhatIsNotANumber) {
 /// two poses at one instant look like an arm standing still.
 TEST(Service, RefusesTimesThatDoNotAdvance) {
   for (const std::string recheck : {"true", "false"}) {
-    Service service(kukaUrdf(), limitsFile(kukaLimits()) +
+    Service service(kukaUrdf(), limitsFile(kukaLimits()) + kukaBody() +
                                     "    controller_recheck: " + recheck +
                                     "\n");
     ASSERT_TRUE(service.ready()) << service.log();
@@ -287,7 +325,7 @@ TEST(Service, RefusesTimesThatDoNotAdvance) {
 /// A path without timing has no torque, and without a retiming there is
 /// nothing left to check. It came back certified.
 TEST(Service, DoesNotCertifyWhatItDidNotCheck) {
-  Service service(kukaUrdf(), limitsFile(kukaLimits()));
+  Service service(kukaUrdf(), limitsFile(kukaLimits()) + kukaBody());
   ASSERT_TRUE(service.ready()) << service.log();
   auto request = slowMove("lbr_iiwa_joint_");
   for (auto &point : request.trajectory.points) point.time_from_start.sec = 0;
@@ -301,7 +339,7 @@ TEST(Service, DoesNotCertifyWhatItDidNotCheck) {
 
 /// With a retiming, the retiming is what is judged.
 TEST(Service, RetimesAPathWithoutTimingAndGoesByThat) {
-  Service service(kukaUrdf(), limitsFile(kukaLimits()));
+  Service service(kukaUrdf(), limitsFile(kukaLimits()) + kukaBody());
   ASSERT_TRUE(service.ready()) << service.log();
   auto request = slowMove("lbr_iiwa_joint_");
   request.retime = true;

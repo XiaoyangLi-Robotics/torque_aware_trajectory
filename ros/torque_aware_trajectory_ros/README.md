@@ -39,11 +39,21 @@ ros2 service call /certify_trajectory \
   torque_aware_trajectory_ros/srv/CertifyTrajectory "{...}"
 ```
 
-The launch file's arguments are `urdf`, `limits_yaml` and
-`inertia_yaml`, the arm, defaulting to the library's KUKA model, that
-arm's limits and its per-link inertia file; `payload_kg`, 7.0 by
-default; and `controller_recheck`, true by default. A `urdf` other than
-the default is refused without a `limits_yaml` for it. The library's install location
+The launch file's arguments:
+
+| argument | default | |
+|---|---|---|
+| `urdf` | the library's KUKA model | the arm |
+| `limits_yaml` | that arm's limits | torque and velocity limits by joint name |
+| `inertia_yaml` | that arm's per-link inertia file | a file, or the word `urdf` for the inertias in the URDF |
+| `end_effector_link` | `lbr_iiwa_link_7` | the link the payload is fixed to |
+| `payload_kg` | 7.0 | |
+| `controller_recheck` | true | |
+
+The first four describe one arm and go together. With any other `urdf`,
+nothing is started unless `limits_yaml` and `inertia_yaml` are given too,
+even if its joints and links have the KUKA's names, and a payload is
+refused without an `end_effector_link`. The library's install location
 is recorded when this package is built, since the library lives in a
 prefix of its own.
 
@@ -141,6 +151,8 @@ under the adapter's own name:
 torque_aware_time_parameterization:
   payload_kg: 7.0
   limits_yaml: /path/to/config/kuka_iiwa_limits.yaml
+  inertia_yaml: /path/to/config/kuka_iiwa_pybullet_inertia.yaml  # or: urdf
+  end_effector_link: lbr_iiwa_link_7
   acceleration_limit_rad_s2: 60.0
   sample_period_s: 0.02
 ```
@@ -148,7 +160,9 @@ torque_aware_time_parameterization:
 `config/torque_certification.yaml` is the full list with comments. The
 limits can also be stated as parameters, `limits_joint_names`,
 `limits_source`, `torque_limits_nm` and `velocity_limits_rad_s`, in
-place of `limits_yaml`.
+place of `limits_yaml`. The plugin has the service's rules: without
+limits, an inertia source, or an end-effector link for its payload, it
+marks every plan failed.
 
 **The payload can be changed while the node runs.** It is the one thing
 about a cell that changes between one motion and the next, so it is

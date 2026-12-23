@@ -65,14 +65,21 @@ class Certification {
     std::string limits_source;
     Eigen::VectorXd torque_limits_nm;
     Eigen::VectorXd velocity_limits_rad_s;
-    /// Optional. Per-link rigid-body parameters to use in place of the
-    /// URDF's; see config/kuka_iiwa_pybullet_inertia.yaml.
+    /// Where the arm's inertias come from: a file of per-link rigid-body
+    /// parameters, see config/kuka_iiwa_pybullet_inertia.yaml, or the
+    /// word "urdf" for the ones in robot_description. Required, with no
+    /// default: a URDF's inertias can be placeholders and a file's can be
+    /// another arm's, and neither shows in the answer.
     std::string inertia_yaml;
+    static constexpr const char *kUrdfInertia = "urdf";
+    /// The link a payload is fixed to. Required for any payload but zero.
+    std::string end_effector_link;
     /// A single acceleration limit for every axis. Not optional in the
     /// sense that TOPP-RA needs some bound on acceleration to be
     /// well-posed near a stop, but zero means "do not constrain it".
     double acceleration_limit_rad_s2 = 0.0;
     double payload_kg = 0.0;
+    /// The payload's centre of mass, in the frame of end_effector_link.
     Eigen::Vector3d payload_offset_m = {0.0, 0.0, 0.05};
     double sample_period_s = 0.02;
     double max_waypoint_spacing_rad = 0.01;
@@ -114,8 +121,9 @@ class Certification {
     int controller_recheck_max_iterations = 8;
 
     /// Declares every parameter above on the node and reads it back.
-    /// Throws if the limits are missing or name no joints, or if any
-    /// number here is not a finite one.
+    /// Throws if the limits are missing or name no joints, if nothing
+    /// says where the inertias come from, or if any number here is not a
+    /// finite one.
     static Parameters declare(const rclcpp::Node::SharedPtr &node,
                               const std::string &prefix);
   };
@@ -128,6 +136,10 @@ class Certification {
 
   /// The joints, in the order the model wants a configuration in.
   const std::vector<std::string> &jointNames() const { return joint_names_; }
+
+  /// Where the limits and inertias in force come from and what a payload
+  /// hangs on, for the log: the choices a wrong answer would come from.
+  std::string describe() const;
 
   /// The limits in force, in that same order.
   const tat::Limits &limits() const { return limits_; }
@@ -144,7 +156,8 @@ class Certification {
   /// load would be useless in the place this library is for.
   double payload() const;
 
-  /// Change it. Throws if the value is negative or not finite, so the
+  /// Change it. Throws if the value is negative or not finite, or if
+  /// there is no end_effector_link to hang it on, so the
   /// caller can turn that into a rejected parameter rather than let it
   /// through. Models are cached per payload, so alternating between two
   /// loads costs a model build only the first time.

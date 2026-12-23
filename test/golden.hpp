@@ -6,7 +6,15 @@
 #include <string>
 #include <vector>
 
+#include "tat/robot_model.hpp"
+
 namespace tat_test {
+
+/// The load the prototype puts on the arm: a point mass 50 mm along the
+/// z axis of link 7.
+inline tat::Payload kukaPayload(double mass_kg) {
+  return {mass_kg, "lbr_iiwa_link_7", {0.0, 0.0, 0.05}};
+}
 
 /// Where the golden data lives; set by CMake.
 std::string goldenRoot();

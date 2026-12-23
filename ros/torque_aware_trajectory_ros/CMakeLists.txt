@@ -89,6 +89,10 @@ if(BUILD_TESTING)
     TAT_MODEL_DIR="${torque_aware_DIR}/../../../share/torque_aware"
     TAT_PACKAGE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_dependencies(test_service certify_trajectory_node)
+  # The launch file's rules, by launching it. Required, not looked for:
+  # ci/test.sh fails when it did not run.
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_launch test/test_launch.py TIMEOUT 240)
 endif()
 
 ament_export_targets(${PROJECT_NAME}Targets HAS_LIBRARY_TARGET)

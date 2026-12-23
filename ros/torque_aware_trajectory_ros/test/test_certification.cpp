@@ -48,8 +48,12 @@ rclcpp::Node::SharedPtr nodeWith(std::vector<rclcpp::Parameter> overrides,
       "certification_test_" + std::to_string(counter++), options);
 }
 
+/// The arm: its limits, where its inertias come from, and what a payload
+/// hangs on.
 std::vector<rclcpp::Parameter> realLimits() {
   return {
+      rclcpp::Parameter("inertia_yaml", "urdf"),
+      rclcpp::Parameter("end_effector_link", "lbr_iiwa_link_7"),
       rclcpp::Parameter("limits_joint_names",
                         std::vector<std::string>{
                             "lbr_iiwa_joint_1", "lbr_iiwa_joint_2",
@@ -110,6 +114,7 @@ TEST(Limits, OfOneArmAreRefusedByAnother) {
   inline_limits.emplace_back("robot_description", otherArm());
   const std::vector<rclcpp::Parameter> from_file = {
       rclcpp::Parameter("robot_description", otherArm()),
+      rclcpp::Parameter("inertia_yaml", "urdf"),
       rclcpp::Parameter("limits_yaml",
                         modelDirectory() + "/config/kuka_iiwa_limits.yaml")};
   for (const auto &parameters : {inline_limits, from_file}) {
@@ -165,14 +170,75 @@ TEST(Limits, FollowTheirJointWhateverTheOrder) {
             straight.fromPath(path, 0.0).trajectory.duration);
 }
 
+namespace {
+std::vector<rclcpp::Parameter> without(const std::string &name,
+                                       std::vector<rclcpp::Parameter> all) {
+  all.erase(std::remove_if(all.begin(), all.end(),
+                           [&name](const rclcpp::Parameter &parameter) {
+                             return parameter.get_name() == name;
+                           }),
+            all.end());
+  return all;
+}
+
+std::string refusalOf(const std::vector<rclcpp::Parameter> &parameters) {
+  try {
+    certificationWith(parameters);
+  } catch (const std::exception &error) {
+    return error.what();
+  }
+  return {};
+}
+}  // namespace
+
+/// Which inertias an arm has is not something to guess: a URDF's can be
+/// placeholders, and another file's are another arm's.
+TEST(Inertia, HasToSayWhereItComesFrom) {
+  const std::string file =
+      modelDirectory() + "/config/kuka_iiwa_pybullet_inertia.yaml";
+  EXPECT_NE(refusalOf(without("inertia_yaml", realLimits()))
+                .find("inertia_yaml"),
+            std::string::npos);
+  auto parameters = without("inertia_yaml", realLimits());
+  parameters.emplace_back("inertia_yaml", "");
+  EXPECT_NE(refusalOf(parameters).find("inertia_yaml"), std::string::npos)
+      << "an empty string is not a choice";
+  for (const std::string &source : {std::string("urdf"), file}) {
+    parameters.back() = rclcpp::Parameter("inertia_yaml", source);
+    EXPECT_EQ(refusalOf(parameters), "") << source;
+  }
+}
+
+/// A payload hangs on a link, and only the user knows which.
+TEST(EndEffector, HasToBeNamedForAPayload) {
+  auto parameters = without("end_effector_link", realLimits());
+  EXPECT_EQ(refusalOf(parameters), "") << "an empty arm needs none";
+  parameters.emplace_back("payload_kg", 2.0);
+  EXPECT_NE(refusalOf(parameters).find("end_effector_link"),
+            std::string::npos);
+
+  parameters.pop_back();
+  auto node = nodeWith(parameters);
+  Certification certification(Certification::Parameters::declare(node, ""));
+  const auto handle = certification.followPayloadParameter(node, "");
+  EXPECT_FALSE(
+      node->set_parameter(rclcpp::Parameter("payload_kg", 2.0)).successful);
+  EXPECT_DOUBLE_EQ(certification.payload(), 0.0);
+  EXPECT_ANY_THROW(certification.modelFor(2.0));
+}
+
+/// A joint's name is not a link's, and a misspelt link is found out when
+/// the node starts rather than with the first payload.
+TEST(EndEffector, HasToBeALinkOfTheArm) {
+  for (const std::string name : {"tool0", "lbr_iiwa_joint_7"}) {
+    auto parameters = without("end_effector_link", realLimits());
+    parameters.emplace_back("end_effector_link", name);
+    EXPECT_NE(refusalOf(parameters).find(name), std::string::npos) << name;
+  }
+}
+
 TEST(Limits, WithoutJointNamesAreRefused) {
-  auto parameters = realLimits();
-  parameters.erase(
-      std::remove_if(parameters.begin(), parameters.end(),
-                     [](const rclcpp::Parameter &parameter) {
-                       return parameter.get_name() == "limits_joint_names";
-                     }),
-      parameters.end());
+  const auto parameters = without("limits_joint_names", realLimits());
   EXPECT_THROW(certificationWith(parameters), std::runtime_error);
 }
 
@@ -202,7 +268,8 @@ TEST(Parameters, RefusesToStartWithNoRobot) {
 
 TEST(Parameters, ReadsTheLibrarysOwnLimitsFile) {
   const Certification certification = certificationWith(
-      {rclcpp::Parameter("limits_yaml",
+      {rclcpp::Parameter("inertia_yaml", "urdf"),
+       rclcpp::Parameter("limits_yaml",
                          modelDirectory() + "/config/kuka_iiwa_limits.yaml")});
   const Eigen::VectorXd torque =
       certification.modelFor(0.0).limits().torque;

@@ -96,14 +96,14 @@ void requireReadableInertias(const std::string &urdf) {
 }
 
 /// The prototype's payload link, spliced into the URDF text verbatim
-/// (src/constraints/payload_model.py): a fixed joint at the given offset
-/// in link 7's own frame, carrying a point mass with a negligible but
-/// non-zero inertia.
-std::string withPayload(const std::string &urdf, double mass,
-                        const Eigen::Vector3d &offset) {
+/// (src/constraints/payload_model.py): a fixed joint at the payload's
+/// centre of mass in its link's own frame, carrying a point mass with a
+/// negligible but non-zero inertia.
+std::string withPayload(const std::string &urdf, const Payload &load) {
+  const Eigen::Vector3d &offset = load.center_of_mass;
   std::ostringstream payload;
   payload << "\n  <joint name=\"payload_joint\" type=\"fixed\">\n"
-          << "    <parent link=\"" << RobotModel::kEndEffectorLink << "\"/>\n"
+          << "    <parent link=\"" << load.link << "\"/>\n"
           << "    <child link=\"payload_link\"/>\n"
           << "    <origin xyz=\"" << offset.x() << " " << offset.y() << " "
           << offset.z() << "\" rpy=\"0 0 0\"/>\n"
@@ -111,7 +111,7 @@ std::string withPayload(const std::string &urdf, double mass,
           << "  <link name=\"payload_link\">\n"
           << "    <inertial>\n"
           << "      <origin xyz=\"0 0 0\" rpy=\"0 0 0\"/>\n"
-          << "      <mass value=\"" << mass << "\"/>\n"
+          << "      <mass value=\"" << load.mass_kg << "\"/>\n"
           << "      <inertia ixx=\"1e-7\" ixy=\"0\" ixz=\"0\" iyy=\"1e-7\" "
              "iyz=\"0\" izz=\"1e-7\"/>\n"
           << "    </inertial>\n"
@@ -308,11 +308,10 @@ Limits Limits::fromYaml(const std::string &path, int dof) {
 }
 
 RobotModel::RobotModel(const std::string &urdf_path, const Limits &limits,
-                       double payload_mass_kg,
-                       const std::string &inertia_override_path,
-                       const Eigen::Vector3d &payload_offset)
-    : RobotModel(FromXml(), readFile(urdf_path), limits, payload_mass_kg,
-                 inertia_override_path, payload_offset, urdf_path,
+                       const Payload &payload,
+                       const std::string &inertia_override_path)
+    : RobotModel(FromXml(), readFile(urdf_path), limits, payload,
+                 inertia_override_path, urdf_path,
                  urdf_path.substr(0, urdf_path.find_last_of("/\\"))) {}
 
 std::vector<std::string> RobotModel::jointNames() const {
@@ -325,32 +324,34 @@ std::vector<std::string> RobotModel::jointNames() const {
 }
 
 RobotModel RobotModel::fromXml(const std::string &urdf_xml,
-                               const Limits &limits, double payload_mass_kg,
+                               const Limits &limits, const Payload &payload,
                                const std::string &inertia_override_path,
-                               const Eigen::Vector3d &payload_offset,
                                const std::string &mesh_directory) {
-  return RobotModel(FromXml(), urdf_xml, limits, payload_mass_kg,
-                    inertia_override_path, payload_offset, std::string(),
-                    mesh_directory);
+  return RobotModel(FromXml(), urdf_xml, limits, payload,
+                    inertia_override_path, std::string(), mesh_directory);
 }
 
 RobotModel::RobotModel(FromXml, const std::string &urdf,
-                       const Limits &limits, double payload_mass_kg,
+                       const Limits &limits, const Payload &payload,
                        const std::string &inertia_override_path,
-                       const Eigen::Vector3d &payload_offset,
                        const std::string &urdf_path,
                        const std::string &mesh_directory)
     : model_(std::make_unique<pinocchio::Model>()),
-      payload_mass_(payload_mass_kg),
+      payload_(payload),
       urdf_path_(urdf_path),
       mesh_directory_(mesh_directory) {
+  const double payload_mass_kg = payload.mass_kg;
   // NaN is not negative and not positive either: it would load the arm
   // with nothing.
-  if (!std::isfinite(payload_mass_kg) || !payload_offset.allFinite())
+  if (!std::isfinite(payload_mass_kg) || !payload.center_of_mass.allFinite())
     throw std::invalid_argument(
         "a payload's mass and position have to be finite numbers");
   if (payload_mass_kg < 0.0)
     throw std::invalid_argument("a payload cannot have negative mass");
+  if (payload_mass_kg > 0.0 && payload.link.empty())
+    throw std::invalid_argument(
+        "a payload of " + std::to_string(payload_mass_kg) +
+        " kg was asked for without naming the link it is fixed to");
   // With an override the payload is added as an inertia further down,
   // so the model is always built from the plain URDF in that case; the
   // spliced URDF is the prototype's own route and is kept for when the
@@ -359,7 +360,7 @@ RobotModel::RobotModel(FromXml, const std::string &urdf,
   const bool override_inertia = !inertia_override_path.empty();
   pinocchio::urdf::buildModelFromXML(
       (!override_inertia && payload_mass_kg > 0.0)
-          ? withPayload(urdf, payload_mass_kg, payload_offset)
+          ? withPayload(urdf, payload)
           : urdf,
       *model_);
   // One angle, one speed and one torque per joint, which is what a name
@@ -372,6 +373,17 @@ RobotModel::RobotModel(FromXml, const std::string &urdf,
           "joint '" + model_->names[joint] + "' is not a revolute joint with "
           "a range (" + kind.shortname() + "); only those are supported");
   }
+  // By type as well as name, because a joint and a link can share one.
+  if (!payload.link.empty() &&
+      !model_->existFrame(payload.link, pinocchio::BODY))
+    throw std::invalid_argument("the robot has no link '" + payload.link +
+                                "' to fix a payload to");
+  if (!payload.link.empty() &&
+      model_->frames[model_->getFrameId(payload.link, pinocchio::BODY)]
+              .parentJoint == 0)
+    throw std::invalid_argument("the payload's link '" + payload.link +
+                                "' does not move with any joint, so a load "
+                                "on it would not count");
   limits_ = limits.forJoints(jointNames());
   // The limits the constraint will read are the ones given, never the
   // URDF's -- see Limits.
@@ -410,20 +422,22 @@ RobotModel::RobotModel(FromXml, const std::string &urdf,
           "the inertia override set " + std::to_string(applied) +
           " of " + std::to_string(model_->nv) + " moving links");
     if (payload_mass_kg > 0.0) {
-      const LinkInertia *payload = nullptr;
+      const LinkInertia *body = nullptr;
       for (const auto &link : override.links)
-        if (link.link_name == "payload_link") payload = &link;
-      if (payload == nullptr)
+        if (link.link_name == "payload_link") body = &link;
+      if (body == nullptr)
         throw std::runtime_error(
             "a payload of " + std::to_string(payload_mass_kg) +
             " kg was asked for but the override file has no payload_link");
-      const auto &frame = model_->frames[model_->getFrameId(kEndEffectorLink)];
+      const auto &frame =
+          model_->frames[model_->getFrameId(payload.link, pinocchio::BODY)];
       // Rigidly attached bodies add their inertias once both are in the
-      // same frame: the payload sits at payload_offset in link 7's.
+      // same frame. The payload is given in its link's, and the link need
+      // not sit at its joint: a flange often does not.
       model_->inertias[frame.parentJoint] =
           model_->inertias[frame.parentJoint] +
-          payloadInertia(payload->mass, payload_offset,
-                         payload->inertia_diagonal);
+          frame.placement.act(payloadInertia(body->mass, payload.center_of_mass,
+                                             body->inertia_diagonal));
     }
   }
   // Whatever the inertias came from, by the time they are here.

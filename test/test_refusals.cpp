@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "golden.hpp"
 #include "tat/controller_interpolation.hpp"
 #include "tat/robot_model.hpp"
 #include "tat/torque_checker.hpp"
@@ -85,12 +86,15 @@ TEST(NotANumber, IsNotALimit) {
 TEST(NotANumber, IsNotAPayload) {
   for (const std::string &inertia : {std::string(), kInertia}) {
     for (const double bad : {kNan, kInf, -kInf})
-      EXPECT_ANY_THROW(tat::RobotModel(kUrdf, kuka(), bad, inertia))
+      EXPECT_ANY_THROW(tat::RobotModel(kUrdf, kuka(),
+                                       tat_test::kukaPayload(bad), inertia))
           << bad << " kg with inertia file '" << inertia << "'";
-    for (const double bad : {kNan, kInf})
-      EXPECT_ANY_THROW(tat::RobotModel(kUrdf, kuka(), 7.0, inertia,
-                                       Eigen::Vector3d(0.0, bad, 0.05)))
+    for (const double bad : {kNan, kInf}) {
+      tat::Payload payload = tat_test::kukaPayload(7.0);
+      payload.center_of_mass.y() = bad;
+      EXPECT_ANY_THROW(tat::RobotModel(kUrdf, kuka(), payload, inertia))
           << "centre of mass at " << bad;
+    }
   }
 }
 
@@ -110,7 +114,7 @@ TEST(NotANumber, IsNotAnInertia) {
     const auto to = whole.find_first_not_of("+-.0123456789e", from);
     for (const std::string bad : {".nan", ".inf"}) {
       std::ofstream(file) << whole.substr(0, from) << bad << whole.substr(to);
-      EXPECT_ANY_THROW(tat::RobotModel(kUrdf, kuka(), 0.0, file))
+      EXPECT_ANY_THROW(tat::RobotModel(kUrdf, kuka(), {}, file))
           << key << " " << bad;
     }
   }
@@ -148,7 +152,8 @@ TEST(NotANumber, IsNotAnInertiaInTheUrdfEither) {
 }
 
 TEST(NotANumber, IsNotATrajectory) {
-  const tat::RobotModel arm(kUrdf, kuka(), 7.0, kInertia);
+  const tat::RobotModel arm(kUrdf, kuka(), tat_test::kukaPayload(7.0),
+                            kInertia);
   const tat::TorqueChecker checker(arm);
   ASSERT_TRUE(checker.check(atRest(3)).certified);
   for (const double bad : {kNan, kInf, -kInf}) {
@@ -171,7 +176,8 @@ TEST(NotANumber, IsNotATrajectory) {
 
 /// Finite inputs can still overflow on the way to a torque.
 TEST(NotANumber, IsNotATorque) {
-  const tat::RobotModel arm(kUrdf, kuka(), 7.0, kInertia);
+  const tat::RobotModel arm(kUrdf, kuka(), tat_test::kukaPayload(7.0),
+                            kInertia);
   auto w = atRest(3);
   w.velocities.row(1).setConstant(1e200);
   EXPECT_ANY_THROW(tat::TorqueChecker(arm).check(w));
@@ -180,7 +186,7 @@ TEST(NotANumber, IsNotATorque) {
 /// A waypoint that is NaN was taken for a repeat of the one before and
 /// dropped, so the path that got certified was not the path given.
 TEST(NotANumber, IsNotAWaypointOrASetting) {
-  const tat::RobotModel arm(kUrdf, kuka(), 0.0, kInertia);
+  const tat::RobotModel arm(kUrdf, kuka(), {}, kInertia);
   tat::TrajectoryCertifier::Request good;
   good.waypoints = path();
   good.parameterization.velocity_limits = kuka().velocity;

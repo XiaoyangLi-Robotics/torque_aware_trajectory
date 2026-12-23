@@ -62,7 +62,8 @@ TEST(Collision, AgainstThePrototypesDistances) {
   const tat::RobotModel arm(
       repoFile("models/kuka_iiwa/model.urdf"),
       tat::Limits::fromYaml(repoFile("config/kuka_iiwa_limits.yaml"), kDof),
-      0.0, repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
+      tat_test::kukaPayload(0.0),
+      repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
 
   // The configurations, by sample index.
   std::map<int, Eigen::VectorXd> samples;
@@ -193,7 +194,8 @@ TEST(Collision, CatchesAnObstacleBetweenTwoSamples) {
   const tat::RobotModel arm(
       repoFile("models/kuka_iiwa/model.urdf"),
       tat::Limits::fromYaml(repoFile("config/kuka_iiwa_limits.yaml"), kDof),
-      0.0, repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
+      tat_test::kukaPayload(0.0),
+      repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
 
   const auto &first_scene = scene.at("scenarios").as_array()[0];
   std::vector<tat::BoxObstacle> obstacles;

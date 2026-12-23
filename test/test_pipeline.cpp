@@ -40,7 +40,8 @@ tat::RobotModel arm(double payload) {
   return tat::RobotModel(
       repoFile("models/kuka_iiwa/model.urdf"),
       tat::Limits::fromYaml(repoFile("config/kuka_iiwa_limits.yaml"), kDof),
-      payload, repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
+      tat_test::kukaPayload(payload),
+      repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
 }
 
 struct VerdictDisagreement {

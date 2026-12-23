@@ -72,8 +72,7 @@ class TorqueAwareTimeParameterization
                   certification_->jointNames().size(),
                   certification_->payload(), parameter_namespace.c_str(),
                   recheck.c_str(), between.c_str());
-      RCLCPP_INFO(*logger_, "limits from: %s",
-                  certification_->limits().source.c_str());
+      RCLCPP_INFO(*logger_, "%s", certification_->describe().c_str());
     } catch (const std::exception &error) {
       unusable_ = error.what();
       RCLCPP_ERROR(*logger_, "torque-aware time parameterization is not "
