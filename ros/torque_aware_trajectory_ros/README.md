@@ -52,11 +52,14 @@ The launch file's arguments:
 | `payload_inertia_per_kg_m2` | a point mass | its inertia about that point for each kilogram, `[ixx, iyy, izz, ixy, ixz, iyz]` |
 | `controller_recheck` | true | |
 
-The first four describe one arm and go together. With any other `urdf`,
-nothing is started unless `limits_yaml` and `inertia_yaml` are given too,
-even if its joints and links have the KUKA's names, and a payload is
-refused without an `end_effector_link`. The 50 mm is the load this
-library was aligned with, so give your own load's. A tool that is in the
+The defaults are one arm and one load, the KUKA with the load this
+library was aligned with. With any other `urdf`, nothing is started
+unless `limits_yaml`, `inertia_yaml` and `payload_kg` are given too, even
+if its joints and links have the KUKA's names. An empty arm is
+`payload_kg:=0`; any other payload also needs `end_effector_link` and
+`payload_offset_m`. The node holds itself to the same rules without the
+launch file, and so does a payload that is set or requested while it
+runs. A tool that is in the
 URDF, fixed to the arm, is part of the arm: its mass counts whether the
 inertias come from the URDF or from a file that does not mention it, and
 it does not belong in `payload_kg` as well. The library's install location
@@ -159,6 +162,7 @@ torque_aware_time_parameterization:
   limits_yaml: /path/to/config/kuka_iiwa_limits.yaml
   inertia_yaml: /path/to/config/kuka_iiwa_pybullet_inertia.yaml  # or: urdf
   end_effector_link: lbr_iiwa_link_7
+  payload_offset_m: [0.0, 0.0, 0.05]
   acceleration_limit_rad_s2: 60.0
   sample_period_s: 0.02
 ```
@@ -167,8 +171,8 @@ torque_aware_time_parameterization:
 limits can also be stated as parameters, `limits_joint_names`,
 `limits_source`, `torque_limits_nm` and `velocity_limits_rad_s`, in
 place of `limits_yaml`. The plugin has the service's rules: without
-limits, an inertia source, or an end-effector link for its payload, it
-marks every plan failed.
+limits, an inertia source, a `payload_kg`, or the link and centre of mass
+of a payload that is not zero, it marks every plan failed.
 
 **The payload can be changed while the node runs.** It is the one thing
 about a cell that changes between one motion and the next, so it is

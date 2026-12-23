@@ -50,8 +50,9 @@
         min_angle_change: 0.001
 
     torque_aware:
-      # limits_yaml and inertia_yaml are filled in by the launch file,
-      # which knows where the library was installed.
+      # limits_yaml, inertia_yaml and end_effector_link are filled in by
+      # the launch file. The load is the demo's own: 7 kg, 50 mm along the
+      # flange's z axis, and neither has a default.
       acceleration_limit_rad_s2: 60.0
       payload_kg: 7.0          # the load the selection rule is stated at
       payload_offset_m: [0.0, 0.0, 0.05]

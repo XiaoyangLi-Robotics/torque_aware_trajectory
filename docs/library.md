@@ -79,8 +79,8 @@ is one reason; two more are specific to this code:
 
 `ci/test.sh` runs all of them.
 
-`ctest` runs twelve in the library, and `colcon test` another 75 cases
-in the wrapper package, nine of them launching its launch file, and 11 in
+`ctest` runs twelve in the library, and `colcon test` another 81 cases
+in the wrapper package, ten of them launching its launch file, and 11 in
 the demo package. Three of the demo's
 are built only where `joint_trajectory_controller` is installed, which
 CI and the Docker image now do. Four of the library's check

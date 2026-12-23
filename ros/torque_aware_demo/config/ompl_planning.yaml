@@ -43,8 +43,8 @@
       # namespace, so the adapter's settings live here, beside the
       # planner's. They are the library's parameters, not MoveIt's.
       #
-      # limits_yaml and inertia_yaml are filled in by the launch file,
-      # which knows where the library was installed.
+      # limits_yaml, inertia_yaml and end_effector_link are filled in by
+      # the launch file. The load is the demo's own, and has no default.
       acceleration_limit_rad_s2: 60.0
       payload_kg: 0.0          # settable at runtime; see the README
       payload_offset_m: [0.0, 0.0, 0.05]

@@ -48,12 +48,15 @@ rclcpp::Node::SharedPtr nodeWith(std::vector<rclcpp::Parameter> overrides,
       "certification_test_" + std::to_string(counter++), options);
 }
 
-/// The arm: its limits, where its inertias come from, and what a payload
-/// hangs on.
+/// The arm: its limits, where its inertias come from, what a payload
+/// hangs on and where its centre of mass is, and that there is none yet.
 std::vector<rclcpp::Parameter> realLimits() {
   return {
       rclcpp::Parameter("inertia_yaml", "urdf"),
       rclcpp::Parameter("end_effector_link", "lbr_iiwa_link_7"),
+      rclcpp::Parameter("payload_kg", 0.0),
+      rclcpp::Parameter("payload_offset_m",
+                        std::vector<double>{0.0, 0.0, 0.05}),
       rclcpp::Parameter("limits_joint_names",
                         std::vector<std::string>{
                             "lbr_iiwa_joint_1", "lbr_iiwa_joint_2",
@@ -115,6 +118,7 @@ TEST(Limits, OfOneArmAreRefusedByAnother) {
   const std::vector<rclcpp::Parameter> from_file = {
       rclcpp::Parameter("robot_description", otherArm()),
       rclcpp::Parameter("inertia_yaml", "urdf"),
+      rclcpp::Parameter("payload_kg", 0.0),
       rclcpp::Parameter("limits_yaml",
                         modelDirectory() + "/config/kuka_iiwa_limits.yaml")};
   for (const auto &parameters : {inline_limits, from_file}) {
@@ -227,6 +231,54 @@ TEST(EndEffector, HasToBeNamedForAPayload) {
   EXPECT_ANY_THROW(certification.modelFor(2.0));
 }
 
+/// Where a load's weight is matters as much as how much there is. 50 mm
+/// from the flange, the prototype's load, used to stand in for any other.
+TEST(Payload, NeedsACentreOfMass) {
+  auto parameters = without("payload_offset_m", realLimits());
+  EXPECT_EQ(refusalOf(parameters), "") << "an empty arm needs none";
+
+  auto node = nodeWith(parameters);
+  Certification certification(Certification::Parameters::declare(node, ""));
+  const auto handle = certification.followPayloadParameter(node, "");
+  const auto result = node->set_parameter(rclcpp::Parameter("payload_kg", 2.0));
+  EXPECT_FALSE(result.successful);
+  EXPECT_NE(result.reason.find("payload_offset_m"), std::string::npos)
+      << result.reason;
+  EXPECT_DOUBLE_EQ(certification.payload(), 0.0);
+  EXPECT_ANY_THROW(certification.modelFor(2.0));
+  EXPECT_NO_THROW(certification.modelFor(0.0));
+
+  parameters.emplace_back("payload_kg", 2.0);
+  EXPECT_NE(refusalOf(parameters).find("payload_offset_m"), std::string::npos);
+  parameters.emplace_back("payload_offset_m", std::vector<double>{0.0, 0.05});
+  EXPECT_NE(refusalOf(parameters).find("payload_offset_m"), std::string::npos)
+      << "two numbers are not a place";
+}
+
+/// Saying nothing about the load is not the same as saying there is none.
+TEST(Payload, HasToBeStatedEvenWhenItIsZero) {
+  EXPECT_NE(refusalOf(without("payload_kg", realLimits())).find("payload_kg"),
+            std::string::npos);
+}
+
+/// Only the mass is followed while the node runs. Taking the rest without
+/// using it would leave the old load in force and look like the new one.
+TEST(Payload, IsOnlyChangedInWhatIsFollowed) {
+  auto node = nodeWith(realLimits());
+  Certification certification(Certification::Parameters::declare(node, ""));
+  const auto handle = certification.followPayloadParameter(node, "");
+  for (const rclcpp::Parameter &parameter :
+       {rclcpp::Parameter("payload_offset_m",
+                          std::vector<double>{0.0, 0.0, 0.3}),
+        rclcpp::Parameter("payload_inertia_per_kg_m2",
+                          std::vector<double>{0.01, 0.01, 0.01, 0, 0, 0}),
+        rclcpp::Parameter("end_effector_link", "lbr_iiwa_link_6")})
+    EXPECT_FALSE(node->set_parameter(parameter).successful)
+        << parameter.get_name();
+  EXPECT_TRUE(
+      node->set_parameter(rclcpp::Parameter("payload_kg", 2.0)).successful);
+}
+
 /// Any mass, as it is: 7.0004 kg used to be served by the model built for
 /// 7 kg, and with an inertia file anything but 0, 2 and 7 was refused.
 TEST(Payload, IsNotRounded) {
@@ -319,6 +371,7 @@ TEST(Parameters, RefusesToStartWithNoRobot) {
 TEST(Parameters, ReadsTheLibrarysOwnLimitsFile) {
   const Certification certification = certificationWith(
       {rclcpp::Parameter("inertia_yaml", "urdf"),
+       rclcpp::Parameter("payload_kg", 0.0),
        rclcpp::Parameter("limits_yaml",
                          modelDirectory() + "/config/kuka_iiwa_limits.yaml")});
   const Eigen::VectorXd torque =

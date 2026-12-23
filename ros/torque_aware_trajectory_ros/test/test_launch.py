@@ -102,28 +102,48 @@ def refused_before_starting(outcome, word):
 def test_the_default_arm_starts(launch):
     outcome = launch()
     assert outcome.ready, outcome.text
+    assert "default payload 7.000 kg" in outcome.text
+    assert "centre of mass at (0, 0, 0.05) m" in outcome.text
 
 
 def test_another_urdf_needs_limits(launch, same_names):
     refused_before_starting(
-        launch(urdf=same_names, inertia_yaml="urdf"), "limits_yaml")
+        launch(urdf=same_names, inertia_yaml="urdf", payload_kg=0.0),
+        "limits_yaml")
 
 
 def test_another_urdf_needs_an_inertia_source(launch, same_names):
     refused_before_starting(
-        launch(urdf=same_names, limits_yaml=KUKA_LIMITS), "inertia_yaml")
+        launch(urdf=same_names, limits_yaml=KUKA_LIMITS, payload_kg=0.0),
+        "inertia_yaml")
+
+
+def test_another_urdf_needs_its_payload_stated(launch, same_names):
+    arm = {"urdf": same_names, "limits_yaml": KUKA_LIMITS,
+           "inertia_yaml": "urdf", "end_effector_link": "lbr_iiwa_link_7"}
+    refused_before_starting(launch(**arm), "payload_kg")
+    refused_before_starting(launch(payload_kg=3.0, **arm), "payload_offset_m")
+    empty = launch(payload_kg=0.0, **arm)
+    assert empty.ready, empty.text
+    assert "default payload 0.000 kg" in empty.text
+    assert "0.05" not in empty.text  # the KUKA's load is not this arm's
+    loaded = launch(payload_kg=3.0, payload_offset_m="[0, 0, 0.12]", **arm)
+    assert loaded.ready, loaded.text
+    assert "centre of mass at (0, 0, 0.12) m" in loaded.text
 
 
 def test_the_urdfs_own_inertias_can_be_chosen(launch, same_names):
     outcome = launch(urdf=same_names, limits_yaml=KUKA_LIMITS,
-                     inertia_yaml="urdf", end_effector_link="lbr_iiwa_link_7")
+                     inertia_yaml="urdf", end_effector_link="lbr_iiwa_link_7",
+                     payload_kg=0.0)
     assert outcome.ready, outcome.text
     assert "inertias from: the URDF" in outcome.text
 
 
 def test_a_payload_needs_an_end_effector_link(launch, same_names):
     outcome = launch(urdf=same_names, limits_yaml=KUKA_LIMITS,
-                     inertia_yaml="urdf", payload_kg=3.0)
+                     inertia_yaml="urdf", payload_kg=3.0,
+                     payload_offset_m="[0, 0, 0.12]")
     assert not outcome.ready
     assert outcome.exit_code, outcome.text
     assert "end_effector_link" in outcome.text
@@ -138,6 +158,7 @@ def test_the_payloads_shape_reaches_the_node(launch):
 
 
 def test_a_shape_that_is_not_numbers_is_refused(launch):
+    refused_before_starting(launch(payload_kg="heavy"), "payload_kg")
     refused_before_starting(launch(payload_offset_m="[0, 0]"),
                             "payload_offset_m")
     refused_before_starting(launch(payload_inertia_per_kg_m2="round"),

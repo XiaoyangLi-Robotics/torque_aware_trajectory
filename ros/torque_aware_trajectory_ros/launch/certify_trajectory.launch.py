@@ -6,15 +6,17 @@ The defaults are the arm the library was aligned against: the library's
 own URDF, its limits file and its per-link inertia file, the same three the
 MoveIt plugin uses in the demo.
 
-For another arm, give urdf, limits_yaml and inertia_yaml together, and
-end_effector_link if it carries anything:
+For another arm, give urdf, limits_yaml, inertia_yaml and payload_kg
+together, and if that is not 0, what the payload hangs on and where its
+centre of mass is in that link's frame:
 
     ros2 launch torque_aware_trajectory_ros certify_trajectory.launch.py \\
       urdf:=my_arm.urdf limits_yaml:=my_limits.yaml inertia_yaml:=urdf \\
-      end_effector_link:=tool0 payload_kg:=3.0
+      payload_kg:=3.0 end_effector_link:=tool0 \\
+      payload_offset_m:="[0.0, 0.0, 0.08]"
 
-inertia_yaml:=urdf means the inertias in the URDF. An urdf without limits
-or without an inertia source is refused here, before anything starts:
+inertia_yaml:=urdf means the inertias in the URDF. An urdf without one of
+these is refused here, before anything starts:
 the defaults are the KUKA's, and names alone do not always give that
 away -- another arm of the same family can use the same names and be a
 different robot.
@@ -80,6 +82,9 @@ def setup(context, *args, **kwargs):
     limits = LaunchConfiguration("limits_yaml").perform(context)
     inertia = LaunchConfiguration("inertia_yaml").perform(context)
     link = LaunchConfiguration("end_effector_link").perform(context)
+    payload = LaunchConfiguration("payload_kg").perform(context)
+    shape = {**numbers(context, "payload_offset_m", 3),
+             **numbers(context, "payload_inertia_per_kg_m2", 6)}
     for name, path in (("urdf", urdf), ("limits_yaml", limits),
                        ("inertia_yaml", "" if inertia == "urdf" else inertia)):
         if path and not os.path.isfile(path):
@@ -89,6 +94,9 @@ def setup(context, *args, **kwargs):
         inertia = inertia or kuka_config(package,
                                          "kuka_iiwa_pybullet_inertia.yaml")
         link = link or "lbr_iiwa_link_7"
+        # The load the prototype's experiment ran at.
+        payload = payload or "7.0"
+        shape.setdefault("payload_offset_m", [0.0, 0.0, 0.05])
     elif not limits:
         raise RuntimeError(
             f"urdf is {urdf}, but no limits_yaml was given for it. The "
@@ -100,6 +108,20 @@ def setup(context, *args, **kwargs):
             "The default file is the KUKA LBR iiwa 7 R800's; give "
             "inertia_yaml:=urdf to use the ones in the URDF, or "
             "inertia_yaml:=<file> for this arm's own")
+    elif not payload:
+        raise RuntimeError(
+            f"urdf is {urdf}, but nothing says what it carries. Give "
+            "payload_kg:=<mass>, and payload_kg:=0 if that is nothing")
+    try:
+        payload = float(payload)
+    except ValueError:
+        raise RuntimeError(
+            f"payload_kg has to be a number, not {payload}") from None
+    if payload > 0.0 and "payload_offset_m" not in shape:
+        raise RuntimeError(
+            f"payload_kg is {payload}, but nothing says where its centre of "
+            "mass is. Give payload_offset_m:=\"[x, y, z]\", in metres in the "
+            "frame of end_effector_link")
     return [
         Node(
             package="torque_aware_trajectory_ros",
@@ -113,10 +135,8 @@ def setup(context, *args, **kwargs):
                     "limits_yaml": limits,
                     "inertia_yaml": inertia,
                     "end_effector_link": link,
-                    "payload_kg": float(
-                        LaunchConfiguration("payload_kg").perform(context)),
-                    **numbers(context, "payload_offset_m", 3),
-                    **numbers(context, "payload_inertia_per_kg_m2", 6),
+                    "payload_kg": payload,
+                    **shape,
                     "controller_recheck": LaunchConfiguration(
                         "controller_recheck").perform(context) == "true",
                 },
@@ -132,7 +152,7 @@ def generate_launch_description():
             "urdf",
             default_value=kuka_urdf(package),
             description="the arm to certify against; another arm's needs "
-                        "limits_yaml and inertia_yaml too"),
+                        "limits_yaml, inertia_yaml and payload_kg too"),
         DeclareLaunchArgument(
             "limits_yaml", default_value="",
             description="the arm's torque and velocity limits by joint "
@@ -151,12 +171,15 @@ def generate_launch_description():
             description="the link the payload is fixed to; lbr_iiwa_link_7 "
                         "for the default urdf"),
         DeclareLaunchArgument(
-            "payload_kg", default_value="7.0",
-            description="mass at the end effector, in kg"),
+            "payload_kg", default_value="",
+            description="mass at the end effector, in kg, 0 for nothing; "
+                        "7.0 for the default urdf, and to be given for any "
+                        "other"),
         DeclareLaunchArgument(
             "payload_offset_m", default_value="",
             description="the payload's centre of mass in the frame of "
-                        "end_effector_link; [0.0, 0.0, 0.05] if not given"),
+                        "end_effector_link; [0.0, 0.0, 0.05] for the default "
+                        "urdf, and to be given for any other's payload"),
         DeclareLaunchArgument(
             "payload_inertia_per_kg_m2", default_value="",
             description="the payload's inertia about that point for each "

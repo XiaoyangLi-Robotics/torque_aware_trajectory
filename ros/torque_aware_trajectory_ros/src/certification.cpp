@@ -25,6 +25,18 @@ T parameterOr(const rclcpp::Node::SharedPtr &node, const std::string &name,
   return node->get_parameter(name).get_value<T>();
 }
 
+/// Declare a number that has no default. Throws if nobody set it.
+double required(const rclcpp::Node::SharedPtr &node, const std::string &name,
+                const std::string &why) {
+  if (!node->has_parameter(name))
+    node->declare_parameter(name, rclcpp::ParameterType::PARAMETER_DOUBLE);
+  rclcpp::Parameter value;
+  if (!node->get_parameter(name, value) ||
+      value.get_type() == rclcpp::ParameterType::PARAMETER_NOT_SET)
+    throw std::runtime_error("no " + name + ": " + why);
+  return value.get_value<double>();
+}
+
 Eigen::VectorXd toVector(const std::vector<double> &values) {
   Eigen::VectorXd vector(static_cast<int>(values.size()));
   for (std::size_t index = 0; index < values.size(); ++index)
@@ -82,12 +94,14 @@ Certification::Parameters Certification::Parameters::declare(
       node, scope + "velocity_limits_rad_s", {}));
   parameters.acceleration_limit_rad_s2 = parameterOr<double>(
       node, scope + "acceleration_limit_rad_s2", 0.0);
-  parameters.payload_kg = parameterOr<double>(node, scope + "payload_kg", 0.0);
   const auto offset = parameterOr<std::vector<double>>(
-      node, scope + "payload_offset_m", {0.0, 0.0, 0.05});
-  if (offset.size() != 3)
-    throw std::runtime_error("payload_offset_m needs three numbers");
-  parameters.payload_offset_m = {offset[0], offset[1], offset[2]};
+      node, scope + "payload_offset_m", {});
+  if (!offset.empty()) {
+    if (offset.size() != 3)
+      throw std::runtime_error("payload_offset_m needs three numbers");
+    parameters.payload_offset_m =
+        Eigen::Vector3d(offset[0], offset[1], offset[2]);
+  }
   const auto inertia = parameterOr<std::vector<double>>(
       node, scope + "payload_inertia_per_kg_m2",
       {0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
@@ -138,6 +152,9 @@ Certification::Parameters Certification::Parameters::declare(
     throw std::runtime_error(
         "no inertia source: give inertia_yaml, either a file of per-link "
         "inertias or the word urdf for the ones in robot_description");
+  parameters.payload_kg = required(
+      node, scope + "payload_kg",
+      "say what the arm carries, in kilograms, with 0.0 for nothing");
   requireFinite(parameters.acceleration_limit_rad_s2,
                 "acceleration_limit_rad_s2");
   requireFinite(parameters.payload_kg, "payload_kg");
@@ -191,23 +208,24 @@ std::string Certification::describe() const {
                ? std::string("the URDF")
                : parameters_.inertia_yaml)
        << "; ";
-  if (parameters_.end_effector_link.empty())
-    text << "no end_effector_link, so no payload";
-  else
-    text << "payload on link " << parameters_.end_effector_link
-         << " with its centre of mass at ("
-         << parameters_.payload_offset_m.x() << ", "
-         << parameters_.payload_offset_m.y() << ", "
-         << parameters_.payload_offset_m.z() << ") m";
-  const Eigen::Matrix3d &inertia = parameters_.payload_inertia_per_kg_m2;
-  if (!parameters_.end_effector_link.empty()) {
-    if (inertia.isZero(0.0))
-      text << ", as a point mass";
-    else
-      text << " and an inertia per kg of (" << inertia(0, 0) << ", "
-           << inertia(1, 1) << ", " << inertia(2, 2) << ", " << inertia(0, 1)
-           << ", " << inertia(0, 2) << ", " << inertia(1, 2) << ") m^2";
+  if (parameters_.end_effector_link.empty() || !parameters_.payload_offset_m) {
+    text << "no "
+         << (parameters_.end_effector_link.empty() ? "end_effector_link"
+                                                   : "payload_offset_m")
+         << ", so no payload";
+    return text.str();
   }
+  const Eigen::Vector3d &offset = *parameters_.payload_offset_m;
+  text << "payload on link " << parameters_.end_effector_link
+       << " with its centre of mass at (" << offset.x() << ", " << offset.y()
+       << ", " << offset.z() << ") m";
+  const Eigen::Matrix3d &inertia = parameters_.payload_inertia_per_kg_m2;
+  if (inertia.isZero(0.0))
+    text << ", as a point mass";
+  else
+    text << " and an inertia per kg of (" << inertia(0, 0) << ", "
+         << inertia(1, 1) << ", " << inertia(2, 2) << ", " << inertia(0, 1)
+         << ", " << inertia(0, 2) << ", " << inertia(1, 2) << ") m^2";
   return text.str();
 }
 
@@ -222,7 +240,7 @@ double Certification::payload() const {
   return payload_kg_;
 }
 
-void Certification::setPayload(double payload_kg) {
+void Certification::requirePayload(double payload_kg) const {
   if (!std::isfinite(payload_kg))
     throw std::invalid_argument("a payload has to be a finite mass");
   if (payload_kg < 0.0)
@@ -230,6 +248,14 @@ void Certification::setPayload(double payload_kg) {
   if (payload_kg > 0.0 && parameters_.end_effector_link.empty())
     throw std::invalid_argument(
         "a payload needs end_effector_link, the link it is fixed to");
+  if (payload_kg > 0.0 && !parameters_.payload_offset_m)
+    throw std::invalid_argument(
+        "a payload needs payload_offset_m, its centre of mass in the frame "
+        "of end_effector_link. It is read when the node starts");
+}
+
+void Certification::setPayload(double payload_kg) {
+  requirePayload(payload_kg);
   const std::lock_guard<std::mutex> lock(mutex_);
   payload_kg_ = payload_kg;
 }
@@ -237,13 +263,24 @@ void Certification::setPayload(double payload_kg) {
 rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr
 Certification::followPayloadParameter(const rclcpp::Node::SharedPtr &node,
                                       const std::string &prefix) {
-  const std::string name =
-      prefix.empty() ? "payload_kg" : prefix + ".payload_kg";
+  const std::string scope = prefix.empty() ? "" : prefix + ".";
+  const std::string name = scope + "payload_kg";
+  const std::vector<std::string> fixed = {
+      scope + "payload_offset_m", scope + "payload_inertia_per_kg_m2",
+      scope + "end_effector_link"};
   return node->add_on_set_parameters_callback(
-      [this, name](const std::vector<rclcpp::Parameter> &parameters) {
+      [this, name, fixed](const std::vector<rclcpp::Parameter> &parameters) {
         rcl_interfaces::msg::SetParametersResult result;
         result.successful = true;
         for (const rclcpp::Parameter &parameter : parameters) {
+          if (std::find(fixed.begin(), fixed.end(), parameter.get_name()) !=
+              fixed.end()) {
+            result.successful = false;
+            result.reason = parameter.get_name() +
+                            " is read when the node starts; restart it with "
+                            "the new value";
+            break;
+          }
           if (parameter.get_name() != name) continue;
           if (parameter.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE) {
             result.successful = false;
@@ -270,20 +307,16 @@ Certification::followPayloadParameter(const rclcpp::Node::SharedPtr &node,
 const tat::RobotModel &Certification::modelFor(double payload_kg) const {
   // Checked here as well as in the model: NaN has no place in the order
   // the models are kept in.
-  if (!std::isfinite(payload_kg))
-    throw std::invalid_argument("a payload has to be a finite mass");
-  if (payload_kg < 0.0)
-    throw std::invalid_argument("a payload cannot have negative mass");
-  if (payload_kg > 0.0 && parameters_.end_effector_link.empty())
-    throw std::invalid_argument(
-        "a payload needs end_effector_link, the link it is fixed to");
+  requirePayload(payload_kg);
   const std::lock_guard<std::mutex> lock(mutex_);
   const auto found = models_.find(payload_kg);
   if (found != models_.end()) return *found->second;
   auto model = std::make_unique<tat::RobotModel>(tat::RobotModel::fromXml(
       parameters_.robot_description, limits_,
       {payload_kg, parameters_.end_effector_link,
-       parameters_.payload_offset_m, parameters_.payload_inertia_per_kg_m2},
+       // Only an empty arm gets here without one.
+       parameters_.payload_offset_m.value_or(Eigen::Vector3d::Zero()),
+       parameters_.payload_inertia_per_kg_m2},
       parameters_.inertia_yaml == Parameters::kUrdfInertia
           ? std::string()
           : parameters_.inertia_yaml));

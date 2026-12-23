@@ -78,9 +78,11 @@ class Certification {
     /// sense that TOPP-RA needs some bound on acceleration to be
     /// well-posed near a stop, but zero means "do not constrain it".
     double acceleration_limit_rad_s2 = 0.0;
+    /// Required, with no default: an arm that carries nothing says 0.
     double payload_kg = 0.0;
     /// The payload's centre of mass, in the frame of end_effector_link.
-    Eigen::Vector3d payload_offset_m = {0.0, 0.0, 0.05};
+    /// Unset if nobody gave it, and then no payload but zero is taken.
+    std::optional<Eigen::Vector3d> payload_offset_m;
     /// Its inertia about that point, per kilogram; see
     /// tat::Payload::inertia_per_kg. All zero is a point mass. As a
     /// parameter: ixx, iyy, izz, ixy, ixz, iyz.
@@ -126,8 +128,8 @@ class Certification {
 
     /// Declares every parameter above on the node and reads it back.
     /// Throws if the limits are missing or name no joints, if nothing
-    /// says where the inertias come from, or if any number here is not a
-    /// finite one.
+    /// says where the inertias come from or what the payload is, or if any
+    /// number here is not a finite one.
     static Parameters declare(const rclcpp::Node::SharedPtr &node,
                               const std::string &prefix);
   };
@@ -161,7 +163,8 @@ class Certification {
   double payload() const;
 
   /// Change it. Throws if the value is negative or not finite, or if
-  /// there is no end_effector_link to hang it on, so the
+  /// it is more than zero and there is no end_effector_link to hang it on
+  /// or no payload_offset_m to say where its weight is, so the
   /// caller can turn that into a rejected parameter rather than let it
   /// through. Models are cached per payload, so alternating between two
   /// loads costs a model build only the first time.
@@ -169,7 +172,9 @@ class Certification {
 
   /// Wire `setPayload` to a node's parameter service, so that
   ///   ros2 param set <node> <prefix>.payload_kg 7.0
-  /// takes effect on the next trajectory, with no restart. Returns the
+  /// takes effect on the next trajectory, with no restart. The rest of
+  /// the payload's description is read at the start, and a change to it is
+  /// refused rather than taken and not used. Returns the
   /// handle, which the caller must keep: rclcpp drops the callback when
   /// the handle dies.
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr
@@ -268,6 +273,10 @@ class Certification {
   double payloadOrDefault(double requested) const;
 
  private:
+  /// Throws unless a payload of this mass can be modelled from what the
+  /// parameters say.
+  void requirePayload(double payload_kg) const;
+
   Parameters parameters_;
   tat::Limits limits_;
   /// Guarded by mutex_: the parameter callback runs on the node's

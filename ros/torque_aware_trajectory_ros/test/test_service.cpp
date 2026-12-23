@@ -136,6 +136,19 @@ class Service {
     return *future.get();
   }
 
+  rcl_interfaces::msg::SetParametersResult set(
+      const rclcpp::Parameter &parameter) {
+    rclcpp::AsyncParametersClient client(node_, "torque_certifier");
+    if (!client.wait_for_service(std::chrono::seconds(10)))
+      throw std::runtime_error("no parameter service:\n" + log());
+    auto future = client.set_parameters({parameter});
+    if (rclcpp::spin_until_future_complete(node_, future,
+                                           std::chrono::seconds(10)) !=
+        rclcpp::FutureReturnCode::SUCCESS)
+      throw std::runtime_error("the parameter was not answered:\n" + log());
+    return future.get().front();
+  }
+
  private:
   std::string parameters_, log_;
   pid_t child_ = -1;
@@ -149,13 +162,16 @@ std::string limitsFile(const std::string &path) {
   return "    limits_yaml: " + quoted(path) + "\n";
 }
 
-/// The arm's inertias and what its payload hangs on, as the launch file
-/// fills them in.
+const std::string kEmpty = "    payload_kg: 0.0\n";
+const std::string kOffset = "    payload_offset_m: [0.0, 0.0, 0.05]\n";
+
+/// The arm's inertias, what its payload hangs on and where, as the launch
+/// file fills them in. It starts empty.
 std::string kukaBody() {
   return "    inertia_yaml: " +
          quoted(std::string(TAT_MODEL_DIR) +
                 "/config/kuka_iiwa_pybullet_inertia.yaml") +
-         "\n    end_effector_link: lbr_iiwa_link_7\n";
+         "\n    end_effector_link: lbr_iiwa_link_7\n" + kEmpty + kOffset;
 }
 
 /// The arm with a 5 kg tool fixed to its last link, in the URDF.
@@ -218,7 +234,8 @@ TEST(Service, DoesNotStartWithoutAnInertiaSource) {
        {std::string(), std::string("    inertia_yaml: \"\"\n")}) {
     Service service(kukaUrdf(),
                     limitsFile(kukaLimits()) +
-                        "    end_effector_link: lbr_iiwa_link_7\n" + extra);
+                        "    end_effector_link: lbr_iiwa_link_7\n" + kEmpty +
+                        kOffset + extra);
     ASSERT_FALSE(service.ready());
     EXPECT_TRUE(service.failed());
     EXPECT_NE(service.log().find("inertia_yaml"), std::string::npos)
@@ -229,7 +246,7 @@ TEST(Service, DoesNotStartWithoutAnInertiaSource) {
 TEST(Service, RefusesAPayloadWithNowhereToHangIt) {
   Service service(kukaUrdf(), limitsFile(kukaLimits()) +
                                   "    inertia_yaml: urdf\n"
-                                  "    payload_kg: 0.0\n");
+                                  "    payload_kg: 0.0\n" + kOffset);
   ASSERT_TRUE(service.ready()) << service.log();
   auto request = slowMove("lbr_iiwa_joint_");
   EXPECT_TRUE(service.ask(request).certified);
@@ -240,12 +257,45 @@ TEST(Service, RefusesAPayloadWithNowhereToHangIt) {
       << response.message;
 }
 
+/// The shipped configuration says nothing about a load, because it is for
+/// any arm: 7 kg at 50 mm used to be in it.
+TEST(Service, RefusesALoadNobodyDescribed) {
+  const std::string arm =
+      limitsFile(kukaLimits()) +
+      "    inertia_yaml: urdf\n    end_effector_link: lbr_iiwa_link_7\n";
+  for (const auto &[load, word] : std::vector<std::pair<std::string,
+                                                         std::string>>{
+           {kOffset, "payload_kg"},
+           {"    payload_kg: 2.0\n", "payload_offset_m"}}) {
+    Service service(kukaUrdf(), arm + load);
+    ASSERT_FALSE(service.ready()) << load;
+    EXPECT_TRUE(service.failed());
+    EXPECT_NE(service.log().find(word), std::string::npos) << service.log();
+  }
+
+  // Started empty, it takes neither a request's load nor a new default.
+  Service service(kukaUrdf(), arm + kEmpty);
+  ASSERT_TRUE(service.ready()) << service.log();
+  auto request = slowMove("lbr_iiwa_joint_");
+  EXPECT_TRUE(service.ask(request).certified);
+  const auto result = service.set(rclcpp::Parameter("payload_kg", 2.0));
+  EXPECT_FALSE(result.successful);
+  EXPECT_NE(result.reason.find("payload_offset_m"), std::string::npos)
+      << result.reason;
+  request.payload_kg = 2.0;
+  const auto response = service.ask(request);
+  EXPECT_FALSE(response.certified);
+  EXPECT_NE(response.message.find("payload_offset_m"), std::string::npos)
+      << response.message;
+}
+
 /// 5 kg fixed to the flange in the URDF, with either source of inertias:
 /// what is fixed to the arm counts, and what it carries comes on top.
 TEST(Service, CountsAToolFixedToTheArm) {
   for (const std::string &body :
        {kukaBody(), std::string("    inertia_yaml: urdf\n"
-                                "    end_effector_link: lbr_iiwa_link_7\n")}) {
+                                "    end_effector_link: lbr_iiwa_link_7\n") +
+                        kEmpty + kOffset}) {
     const auto asked = [&body](const std::string &urdf, double payload) {
       Service service(urdf, limitsFile(kukaLimits()) + body);
       if (!service.ready()) throw std::runtime_error(service.log());

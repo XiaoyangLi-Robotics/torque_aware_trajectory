@@ -16,6 +16,7 @@
 #include <memory>
 #include <utility>
 #include <sstream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -89,19 +90,22 @@ std::shared_ptr<robot_trajectory::RobotTrajectory> plannedPath(
   return trajectory;
 }
 
-rclcpp::Node::SharedPtr configuredNode(double payload_kg,
+/// No payload_kg, or an empty payload_offset_m, leaves that one unset.
+rclcpp::Node::SharedPtr configuredNode(std::optional<double> payload_kg,
                                        bool placeholder_limits = false,
                                        const std::string &description =
                                            urdfText(),
                                        const std::string &inertia = "urdf",
                                        const std::string &end_effector =
-                                           "lbr_iiwa_link_7") {
+                                           "lbr_iiwa_link_7",
+                                       const std::vector<double> &offset = {
+                                           0.0, 0.0, 0.05}) {
   const std::vector<double> torque =
       placeholder_limits
           ? std::vector<double>{300.0, 300.0, 300.0, 300.0, 300.0, 300.0, 300.0}
           : std::vector<double>{176.0, 176.0, 110.0, 110.0, 110.0, 40.0, 40.0};
   rclcpp::NodeOptions options;
-  options.parameter_overrides({
+  std::vector<rclcpp::Parameter> parameters = {
       rclcpp::Parameter("robot_description", description),
       rclcpp::Parameter("inertia_yaml", inertia),
       rclcpp::Parameter("end_effector_link", end_effector),
@@ -117,8 +121,10 @@ rclcpp::Node::SharedPtr configuredNode(double payload_kg,
                         std::vector<double>{1.71, 1.71, 1.75, 2.27, 2.44, 3.14,
                                             3.14}),
       rclcpp::Parameter("acceleration_limit_rad_s2", 60.0),
-      rclcpp::Parameter("payload_kg", payload_kg),
-  });
+  };
+  if (payload_kg) parameters.emplace_back("payload_kg", *payload_kg);
+  if (!offset.empty()) parameters.emplace_back("payload_offset_m", offset);
+  options.parameter_overrides(parameters);
   static int counter = 0;
   return std::make_shared<rclcpp::Node>(
       "adapter_test_" + std::to_string(counter++), options);
@@ -271,12 +277,14 @@ TEST(Adapter, RefusesToTimeAnythingWhenItsLimitsAreThePlaceholder) {
 }
 
 /// The same rules as the service: no guessing which inertias the arm has,
-/// or what a payload hangs on.
-TEST(Adapter, RefusesToTimeWithoutAnInertiaSourceOrAnEndEffector) {
+/// or what a payload hangs on, how much it is, or where its weight is.
+TEST(Adapter, RefusesToTimeWhatItWouldHaveToGuess) {
   const std::vector<rclcpp::Node::SharedPtr> nodes = {
       configuredNode(0.0, false, urdfText(), /*inertia=*/""),
       configuredNode(2.0, false, urdfText(), "urdf", /*end_effector=*/""),
-      configuredNode(0.0, false, urdfText(), "urdf", "tool0")};
+      configuredNode(0.0, false, urdfText(), "urdf", "tool0"),
+      configuredNode(std::nullopt),
+      configuredNode(2.0, false, urdfText(), "urdf", "lbr_iiwa_link_7", {})};
   Loader loader;
   for (const auto &node : nodes) {
     auto adapter = loader.load();
@@ -292,6 +300,30 @@ TEST(Adapter, RefusesToTimeWithoutAnInertiaSourceOrAnEndEffector) {
         << node->get_name();
     EXPECT_EQ(response.trajectory->getWayPointCount(), 3u);
   }
+}
+
+/// An arm that started empty, with nothing said about where a load would
+/// be, does not take one later.
+TEST(Adapter, RefusesAPayloadAtRuntimeWithoutACentreOfMass) {
+  Loader loader;
+  auto adapter = loader.load();
+  const auto node =
+      configuredNode(0.0, false, urdfText(), "urdf", "lbr_iiwa_link_7", {});
+  adapter->initialize(node, "");
+  const auto result = node->set_parameter(rclcpp::Parameter("payload_kg", 2.0));
+  EXPECT_FALSE(result.successful);
+  EXPECT_NE(result.reason.find("payload_offset_m"), std::string::npos)
+      << result.reason;
+  EXPECT_DOUBLE_EQ(node->get_parameter("payload_kg").as_double(), 0.0);
+
+  planning_interface::MotionPlanRequest request;
+  request.group_name = "manipulator";
+  planning_interface::MotionPlanResponse response;
+  response.trajectory = plannedPath(robotModel());
+  response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+  adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+  EXPECT_EQ(response.error_code.val, moveit_msgs::msg::MoveItErrorCodes::SUCCESS)
+      << "the empty arm it was started for";
 }
 
 /// A waypoint that is not a number was dropped as a repeat of the one

@@ -11,11 +11,14 @@
 # limits_source, torque_limits_nm and velocity_limits_rad_s, one number
 # per name. Giving both is refused.
 #
-# Two more things belong to one arm and are filled in by the launch file:
-# inertia_yaml, a file of per-link inertias or the word urdf for the ones
-# in the URDF, without which the node does not start, and
-# end_effector_link, the link a payload is fixed to, without which it
-# takes no payload.
+# Nor is anything here about one arm or one load, which the launch file
+# fills in as well:
+#   inertia_yaml       a file of per-link inertias, or the word urdf for
+#                      the ones in the URDF. Required.
+#   payload_kg         what the arm carries. Required: 0.0 for nothing.
+#   end_effector_link  the link the payload is fixed to, and
+#   payload_offset_m   its centre of mass in that link's frame. Both are
+#                      required for any payload but 0.
 /**:
   ros__parameters:
     # TOPP-RA needs some bound on acceleration for the problem to be
@@ -23,19 +26,12 @@
     # experiment used.
     acceleration_limit_rad_s2: 60.0
 
-    # The mass at the end effector, treated as a rigid point mass, and
-    # where its centre is in the frame of end_effector_link: 50 mm along
-    # that link's z axis. 7 kg is half the
-    # arm's rated payload and the load the prototype's experiment ran
-    # at; 0.0 is the unloaded arm.
-    payload_kg: 7.0
-    payload_offset_m: [0.0, 0.0, 0.05]
-
-    # Its inertia about that centre, along the link's axes, for each
-    # kilogram of it: ixx, iyy, izz, ixy, ixz, iyz, in kg m^2 per kg. It
-    # goes with the load's shape and stays right when payload_kg changes.
-    # For a box of sides a, b and c, ixx is (b*b + c*c) / 12. All zero is a
-    # point mass, which asks less torque than a real load of that mass.
+    # The payload's inertia about its centre of mass, along the axes of
+    # end_effector_link, for each kilogram of it: ixx, iyy, izz, ixy, ixz,
+    # iyz, in kg m^2 per kg. It goes with the load's shape and stays right
+    # when payload_kg changes. For a box of sides a, b and c, ixx is
+    # (b*b + c*c) / 12. All zero is a point mass, which asks less torque
+    # than a real load of that mass.
     payload_inertia_per_kg_m2: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
     # The retimed trajectory is sampled at this period, which should be
