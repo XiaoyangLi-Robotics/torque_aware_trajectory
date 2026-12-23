@@ -31,6 +31,13 @@
     payload_kg: 7.0
     payload_offset_m: [0.0, 0.0, 0.05]
 
+    # Its inertia about that centre, along the link's axes, for each
+    # kilogram of it: ixx, iyy, izz, ixy, ixz, iyz, in kg m^2 per kg. It
+    # goes with the load's shape and stays right when payload_kg changes.
+    # For a box of sides a, b and c, ixx is (b*b + c*c) / 12. All zero is a
+    # point mass, which asks less torque than a real load of that mass.
+    payload_inertia_per_kg_m2: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
     # The retimed trajectory is sampled at this period, which should be
     # the controller's.
     sample_period_s: 0.02

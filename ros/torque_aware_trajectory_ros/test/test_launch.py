@@ -129,6 +129,21 @@ def test_a_payload_needs_an_end_effector_link(launch, same_names):
     assert "end_effector_link" in outcome.text
 
 
+def test_the_payloads_shape_reaches_the_node(launch):
+    outcome = launch(payload_kg=3.3, payload_offset_m="[0.01, 0, 0.12]",
+                     payload_inertia_per_kg_m2="[0.01, 0.01, 0.005, 0, 0, 0]")
+    assert outcome.ready, outcome.text
+    assert "centre of mass at (0.01, 0, 0.12) m" in outcome.text
+    assert "(0.01, 0.01, 0.005, 0, 0, 0) m^2" in outcome.text
+
+
+def test_a_shape_that_is_not_numbers_is_refused(launch):
+    refused_before_starting(launch(payload_offset_m="[0, 0]"),
+                            "payload_offset_m")
+    refused_before_starting(launch(payload_inertia_per_kg_m2="round"),
+                            "payload_inertia_per_kg_m2")
+
+
 def test_limits_for_other_joints_stop_the_node(launch, tmp_path):
     path = tmp_path / "other.urdf"
     with open(KUKA_URDF, encoding="utf-8") as source:

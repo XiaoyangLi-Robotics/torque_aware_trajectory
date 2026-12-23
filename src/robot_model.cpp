@@ -8,6 +8,7 @@
 #include <pinocchio/parsers/urdf.hpp>
 #include <yaml-cpp/yaml.h>
 
+#include <Eigen/Eigenvalues>
 #include <boost/property_tree/ptree.hpp>
 #include <boost/property_tree/xml_parser.hpp>
 
@@ -88,6 +89,10 @@ void requireReadableInertias(const std::string &urdf) {
             std::to_string(count) + " finite number(s) belong");
     };
     require("mass.<xmlattr>.value", 1, false);
+    if (inertial->get<double>("mass.<xmlattr>.value") < 0.0)
+      throw std::runtime_error("link '" +
+                               link.get<std::string>("<xmlattr>.name", "") +
+                               "' has a negative mass");
     for (const char *element : {"ixx", "ixy", "ixz", "iyy", "iyz", "izz"})
       require(std::string("inertia.<xmlattr>.") + element, 1, false);
     require("origin.<xmlattr>.xyz", 3, true);
@@ -95,80 +100,104 @@ void requireReadableInertias(const std::string &urdf) {
   }
 }
 
-/// The prototype's payload link, spliced into the URDF text verbatim
-/// (src/constraints/payload_model.py): a fixed joint at the payload's
-/// centre of mass in its link's own frame, carrying a point mass with a
-/// negligible but non-zero inertia.
-std::string withPayload(const std::string &urdf, const Payload &load) {
-  const Eigen::Vector3d &offset = load.center_of_mass;
-  std::ostringstream payload;
-  payload << "\n  <joint name=\"payload_joint\" type=\"fixed\">\n"
-          << "    <parent link=\"" << load.link << "\"/>\n"
-          << "    <child link=\"payload_link\"/>\n"
-          << "    <origin xyz=\"" << offset.x() << " " << offset.y() << " "
-          << offset.z() << "\" rpy=\"0 0 0\"/>\n"
-          << "  </joint>\n"
-          << "  <link name=\"payload_link\">\n"
-          << "    <inertial>\n"
-          << "      <origin xyz=\"0 0 0\" rpy=\"0 0 0\"/>\n"
-          << "      <mass value=\"" << load.mass_kg << "\"/>\n"
-          << "      <inertia ixx=\"1e-7\" ixy=\"0\" ixz=\"0\" iyy=\"1e-7\" "
-             "iyz=\"0\" izz=\"1e-7\"/>\n"
-          << "    </inertial>\n"
-          << "  </link>\n";
-  const std::string closing = "</robot>";
-  const auto position = urdf.rfind(closing);
-  if (position == std::string::npos)
-    throw std::runtime_error("the URDF has no closing </robot>");
-  return urdf.substr(0, position) + payload.str() + urdf.substr(position);
+/// The URDF without the <inertial> of the links something else describes,
+/// so that what the parser adds up for a joint is the rest: whatever is
+/// fixed to that link and is not described there.
+std::string withoutInertials(const std::string &urdf,
+                             const std::vector<LinkInertia> &described) {
+  boost::property_tree::ptree document;
+  std::istringstream text(urdf);
+  boost::property_tree::read_xml(text, document);
+  for (auto &[tag, link] : document.get_child("robot")) {
+    if (tag != "link") continue;
+    const auto name = link.get<std::string>("<xmlattr>.name", "");
+    if (std::any_of(described.begin(), described.end(),
+                    [&name](const LinkInertia &one) {
+                      return one.link_name == name;
+                    }))
+      link.erase("inertial");
+  }
+  std::ostringstream rest;
+  boost::property_tree::write_xml(rest, document);
+  return rest.str();
 }
 
-/// The inertia of a rigid point mass held at `offset` in the frame the
-/// inertia is expressed in, with the engine's own tensor for it.
-pinocchio::Inertia payloadInertia(double mass, const Eigen::Vector3d &offset,
-                                  const Eigen::Vector3d &diagonal) {
-  Eigen::Matrix3d tensor = Eigen::Matrix3d::Zero();
-  tensor.diagonal() = diagonal;
-  return pinocchio::Inertia(mass, offset, tensor);
+/// A payload's inertia in its link's frame. A point mass still gets a
+/// tensor, a negligible one, because the prototype's did: 1e-7 on each
+/// axis in its URDF, and in PyBullet, whose numbers an inertia file goes
+/// with, that of the 2 mm cube it takes a body without a shape for.
+pinocchio::Inertia payloadInertia(const Payload &payload, bool as_pybullet) {
+  Eigen::Matrix3d tensor = payload.mass_kg * payload.inertia_per_kg;
+  if (payload.inertia_per_kg.isZero(0.0)) {
+    constexpr double kSide = 0.002;
+    tensor.diagonal().setConstant(
+        as_pybullet ? payload.mass_kg / 12.0 * (kSide * kSide + kSide * kSide)
+                    : 1e-7);
+  }
+  return pinocchio::Inertia(payload.mass_kg, payload.center_of_mass, tensor);
+}
+
+/// Refuse an inertia no body has: one that is not symmetric, or with a
+/// principal moment that is negative or larger than the other two
+/// together. A slip in one of its numbers usually shows here.
+void requirePossibleInertia(const Eigen::Matrix3d &inertia) {
+  bool possible = inertia.allFinite() && inertia == inertia.transpose();
+  if (possible) {
+    const Eigen::Vector3d moments =
+        Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d>(inertia).eigenvalues();
+    const double slack = 1e-9 * std::abs(moments(2));
+    possible = moments(0) >= -slack &&
+               moments(0) + moments(1) >= moments(2) - slack;
+  }
+  if (!possible)
+    throw std::invalid_argument(
+        "no body has the payload's inertia: it has to be symmetric and "
+        "finite, with no principal moment negative or larger than the other "
+        "two together");
 }
 
 }  // namespace
 
-InertiaOverride InertiaOverride::fromYaml(const std::string &path,
-                                          double payload_kg) {
-  const YAML::Node document = YAML::LoadFile(path);
-  const YAML::Node variants = document["pybullet_link_dynamics"];
-  if (!variants)
-    throw std::runtime_error(path + " has no pybullet_link_dynamics");
-  for (const auto &variant : variants) {
-    if (variant["payload_kg"].as<double>() != payload_kg) continue;
-    InertiaOverride override;
-    override.payload_kg = payload_kg;
-    for (const auto &entry : variant["links"]) {
-      LinkInertia link;
-      link.link_name = entry["link_name"].as<std::string>();
-      link.mass = entry["mass_kg"].as<double>();
-      const auto diagonal =
-          entry["local_inertia_diagonal"].as<std::vector<double>>();
-      const auto position =
-          entry["local_inertial_position"].as<std::vector<double>>();
-      const auto orientation =
-          entry["local_inertial_orientation_xyzw"].as<std::vector<double>>();
-      if (diagonal.size() != 3 || position.size() != 3 ||
-          orientation.size() != 4)
-        throw std::runtime_error("malformed link entry for " + link.link_name);
-      link.inertia_diagonal << diagonal[0], diagonal[1], diagonal[2];
-      link.inertial_position << position[0], position[1], position[2];
-      link.inertial_orientation_xyzw << orientation[0], orientation[1],
-          orientation[2], orientation[3];
-      override.links.push_back(link);
-    }
-    return override;
+InertiaOverride InertiaOverride::fromYaml(const std::string &path) {
+  const YAML::Node entries = YAML::LoadFile(path)["link_inertias"];
+  if (!entries || !entries.IsSequence() || entries.size() == 0)
+    throw std::runtime_error(
+        path + " has no link_inertias: list. The layout with a list for each "
+        "payload is no longer read: a payload is described on its own");
+  InertiaOverride override;
+  for (const auto &entry : entries) {
+    LinkInertia link;
+    link.link_name = entry["link_name"].as<std::string>();
+    link.mass = entry["mass_kg"].as<double>();
+    const auto diagonal =
+        entry["local_inertia_diagonal"].as<std::vector<double>>();
+    const auto position =
+        entry["local_inertial_position"].as<std::vector<double>>();
+    const auto orientation =
+        entry["local_inertial_orientation_xyzw"].as<std::vector<double>>();
+    const std::string where = path + ": link '" + link.link_name + "' ";
+    if (diagonal.size() != 3 || position.size() != 3 ||
+        orientation.size() != 4)
+      throw std::runtime_error(where + "has a list of the wrong length");
+    link.inertia_diagonal << diagonal[0], diagonal[1], diagonal[2];
+    link.inertial_position << position[0], position[1], position[2];
+    link.inertial_orientation_xyzw << orientation[0], orientation[1],
+        orientation[2], orientation[3];
+    if (!std::isfinite(link.mass) || !link.inertia_diagonal.allFinite() ||
+        !link.inertial_position.allFinite() ||
+        !link.inertial_orientation_xyzw.allFinite())
+      throw std::runtime_error(where + "has a number that is not finite");
+    if (link.mass < 0.0 || link.inertia_diagonal.minCoeff() < 0.0)
+      throw std::runtime_error(where + "has a negative mass or moment");
+    if (std::abs(link.inertial_orientation_xyzw.norm() - 1.0) > 1e-6)
+      throw std::runtime_error(where + "has an orientation that is not a "
+                                       "unit quaternion");
+    for (const auto &other : override.links)
+      if (other.link_name == link.link_name)
+        throw std::runtime_error(where + "is there twice");
+    override.links.push_back(link);
   }
-  throw std::runtime_error(
-      path + " has no entry for a payload of " + std::to_string(payload_kg) +
-      " kg; falling back to the URDF's inertia tensors would silently "
-      "change the robot being modelled");
+  return override;
 }
 
 Limits Limits::checked(const std::vector<std::string> &joint_names,
@@ -352,16 +381,14 @@ RobotModel::RobotModel(FromXml, const std::string &urdf,
     throw std::invalid_argument(
         "a payload of " + std::to_string(payload_mass_kg) +
         " kg was asked for without naming the link it is fixed to");
-  // With an override the payload is added as an inertia further down,
-  // so the model is always built from the plain URDF in that case; the
-  // spliced URDF is the prototype's own route and is kept for when the
-  // URDF's tensors are what the caller wants.
+  requirePossibleInertia(payload.inertia_per_kg);
   requireReadableInertias(urdf);
   const bool override_inertia = !inertia_override_path.empty();
+  InertiaOverride override;
+  if (override_inertia)
+    override = InertiaOverride::fromYaml(inertia_override_path);
   pinocchio::urdf::buildModelFromXML(
-      (!override_inertia && payload_mass_kg > 0.0)
-          ? withPayload(urdf, payload)
-          : urdf,
+      override_inertia ? withoutInertials(urdf, override.links) : urdf,
       *model_);
   // One angle, one speed and one torque per joint, which is what a name
   // in the limits stands for. Joint 0 is the universe.
@@ -391,54 +418,62 @@ RobotModel::RobotModel(FromXml, const std::string &urdf,
     model_->effortLimit(axis) = limits_.torque(axis);
     model_->velocityLimit(axis) = limits_.velocity(axis);
   }
-  if (override_inertia) {
-    const auto override =
-        InertiaOverride::fromYaml(inertia_override_path, payload_mass_kg);
-    int applied = 0;
-    for (const auto &link : override.links) {
-      if (link.link_name == "payload_link") continue;  // added below
-      if (!model_->existFrame(link.link_name)) continue;
-      const auto &frame = model_->frames[model_->getFrameId(link.link_name)];
-      const auto joint = frame.parentJoint;
-      if (joint == 0) continue;  // the fixed base carries no dynamics
-      Eigen::Matrix3d tensor = Eigen::Matrix3d::Zero();
-      tensor.diagonal() = link.inertia_diagonal;
-      const Eigen::Quaterniond rotation(link.inertial_orientation_xyzw(3),
-                                        link.inertial_orientation_xyzw(0),
-                                        link.inertial_orientation_xyzw(1),
-                                        link.inertial_orientation_xyzw(2));
-      const Eigen::Matrix3d in_link_frame =
-          rotation.toRotationMatrix() * tensor *
-          rotation.toRotationMatrix().transpose();
-      const pinocchio::Inertia inertia(link.mass, link.inertial_position,
-                                       in_link_frame);
-      // frame.placement carries the link frame relative to its joint;
-      // for a URDF child link it is the identity, applied anyway.
-      model_->inertias[joint] = frame.placement.act(inertia);
-      ++applied;
-    }
-    if (applied != model_->nv)
+  std::vector<std::string> undescribed;
+  for (const auto &frame : model_->frames)
+    if (override_inertia && frame.type == pinocchio::BODY &&
+        model_->frames[frame.parentFrame].type == pinocchio::JOINT)
+      undescribed.push_back(frame.name);  // the links the joints carry
+  for (const auto &link : override.links) {
+    if (!model_->existFrame(link.link_name, pinocchio::BODY))
+      throw std::runtime_error(inertia_override_path +
+                               " is not this robot's: it has no link '" +
+                               link.link_name + "'");
+    undescribed.erase(std::remove(undescribed.begin(), undescribed.end(),
+                                  link.link_name),
+                      undescribed.end());
+    const auto &frame =
+        model_->frames[model_->getFrameId(link.link_name, pinocchio::BODY)];
+    if (frame.parentJoint == 0) continue;  // the fixed base has no dynamics
+    Eigen::Matrix3d tensor = Eigen::Matrix3d::Zero();
+    tensor.diagonal() = link.inertia_diagonal;
+    const Eigen::Quaterniond rotation(link.inertial_orientation_xyzw(3),
+                                      link.inertial_orientation_xyzw(0),
+                                      link.inertial_orientation_xyzw(1),
+                                      link.inertial_orientation_xyzw(2));
+    const Eigen::Matrix3d in_link_frame = rotation.toRotationMatrix() *
+                                          tensor *
+                                          rotation.toRotationMatrix().transpose();
+    // frame.placement carries the link frame relative to its joint; for a
+    // link that is on the joint itself it is the identity.
+    const pinocchio::Inertia own = frame.placement.act(
+        pinocchio::Inertia(link.mass, link.inertial_position, in_link_frame));
+    // Added to what else the joint moves. Set where there is nothing else,
+    // because adding to nothing rounds.
+    pinocchio::Inertia &moved = model_->inertias[frame.parentJoint];
+    if (moved.toDynamicParameters().isZero(0.0))
+      moved = own;
+    else
+      moved += own;
+  }
+  if (!undescribed.empty())
+    throw std::runtime_error(inertia_override_path +
+                             " has no inertia for: " + listed(undescribed) +
+                             ". Taking the URDF's for those would mix two "
+                             "sources without saying so");
+  for (int joint = 1; joint < model_->njoints; ++joint)
+    if (!(model_->inertias[joint].mass() > 0.0))
       throw std::runtime_error(
-          "the inertia override set " + std::to_string(applied) +
-          " of " + std::to_string(model_->nv) + " moving links");
-    if (payload_mass_kg > 0.0) {
-      const LinkInertia *body = nullptr;
-      for (const auto &link : override.links)
-        if (link.link_name == "payload_link") body = &link;
-      if (body == nullptr)
-        throw std::runtime_error(
-            "a payload of " + std::to_string(payload_mass_kg) +
-            " kg was asked for but the override file has no payload_link");
-      const auto &frame =
-          model_->frames[model_->getFrameId(payload.link, pinocchio::BODY)];
-      // Rigidly attached bodies add their inertias once both are in the
-      // same frame. The payload is given in its link's, and the link need
-      // not sit at its joint: a flange often does not.
-      model_->inertias[frame.parentJoint] =
-          model_->inertias[frame.parentJoint] +
-          frame.placement.act(payloadInertia(body->mass, payload.center_of_mass,
-                                             body->inertia_diagonal));
-    }
+          "what joint '" + model_->names[joint] + "' moves has no mass, so "
+          "the robot has no inertias to compute a torque from");
+  if (payload_mass_kg > 0.0) {
+    // Rigidly attached bodies add their inertias once both are in the
+    // same frame. The payload is given in its link's, and the link need
+    // not sit at its joint: a flange often does not.
+    const auto &frame =
+        model_->frames[model_->getFrameId(payload.link, pinocchio::BODY)];
+    model_->inertias[frame.parentJoint] =
+        model_->inertias[frame.parentJoint] +
+        frame.placement.act(payloadInertia(payload, override_inertia));
   }
   // Whatever the inertias came from, by the time they are here.
   for (int joint = 1; joint < model_->njoints; ++joint)

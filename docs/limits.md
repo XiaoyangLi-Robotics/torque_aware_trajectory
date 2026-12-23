@@ -15,11 +15,13 @@ in the code, and each is a reason not to read a utilization of 99.9% as
   with them. They are used here because the goal was to compute what
   the prototype computed (see [alignment_pitfalls.md](alignment_pitfalls.md)).
   Against the URDF's own tensors the required torque differs by up to
-  4 Nm, and a real arm will differ from both. The payload is a mass
-  rigidly fixed at the flange with a negligible inertia tensor. Only
-  the payloads with parameters in `config/kuka_iiwa_pybullet_inertia.yaml`
-  are accepted: 0, 2 and 7 kg. Any other payload is refused rather than
-  extrapolated.
+  4 Nm, and a real arm will differ from both. The payload is a
+  rigid body of any mass, and a point mass unless it is given an inertia
+  of its own. A real load is not a point: turning it takes more torque
+  than the model then says, most of it at the wrist. Only 0, 2 and 7 kg
+  were compared with the prototype. Other masses follow from the same
+  equations, in which torque is linear in the payload's mass, and are
+  checked for that and against the same body written into the URDF.
 * **Friction is not modelled.** Viscous and Coulomb friction are both
   zero. Real joints lose torque in the gearbox, so a real axis needs
   more torque than the model says for the same motion. The margin to

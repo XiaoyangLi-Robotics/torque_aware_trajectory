@@ -124,6 +124,19 @@ rclcpp::Node::SharedPtr configuredNode(double payload_kg,
       "adapter_test_" + std::to_string(counter++), options);
 }
 
+/// The arm with a 5 kg tool fixed to its last link, in the URDF.
+std::string withTool(std::string urdf) {
+  urdf.insert(urdf.rfind("</robot>"),
+              "<link name=\"tool\"><inertial><mass value=\"5\"/>"
+              "<origin xyz=\"0 0 0.1\" rpy=\"0 0 0\"/>"
+              "<inertia ixx=\"0.05\" ixy=\"0\" ixz=\"0\" iyy=\"0.05\" "
+              "iyz=\"0\" izz=\"0.02\"/></inertial></link>"
+              "<joint name=\"tool_joint\" type=\"fixed\">"
+              "<parent link=\"lbr_iiwa_link_7\"/><child link=\"tool\"/>"
+              "<origin xyz=\"0 0 0.045\" rpy=\"0 0 0\"/></joint>");
+  return urdf;
+}
+
 class Loader {
  public:
   Loader()
@@ -205,6 +218,36 @@ TEST(Adapter, TakesLongerOverTheSamePathWhenTheArmIsLoaded) {
   // velocity and acceleration limits do not know what the arm is
   // holding.
   EXPECT_GT(duration_with(7.0), duration_with(0.0));
+}
+
+/// A tool in the URDF, and a payload that is not 0, 2 or 7 kg, each slow
+/// the arm down, whichever source its own inertias come from.
+TEST(Adapter, CountsAToolFixedToTheArmAndAnyPayload) {
+  const auto model = robotModel();
+  for (const std::string &inertia :
+       {std::string("urdf"),
+        std::string(TAT_MODEL_DIR) +
+            "/config/kuka_iiwa_pybullet_inertia.yaml"}) {
+    const auto duration = [&](const std::string &urdf, double payload_kg) {
+      Loader loader;
+      auto adapter = loader.load();
+      adapter->initialize(configuredNode(payload_kg, false, urdf, inertia), "");
+      planning_interface::MotionPlanRequest request;
+      request.group_name = "manipulator";
+      planning_interface::MotionPlanResponse response;
+      response.trajectory = plannedPath(model);
+      response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+      adapter->adapt(planning_scene::PlanningSceneConstPtr(), request,
+                     response);
+      EXPECT_EQ(response.error_code.val,
+                moveit_msgs::msg::MoveItErrorCodes::SUCCESS)
+          << payload_kg << " kg, inertias from " << inertia;
+      return response.trajectory->getDuration();
+    };
+    const double bare = duration(urdfText(), 0.0);
+    EXPECT_GT(duration(withTool(urdfText()), 0.0), bare) << inertia;
+    EXPECT_GT(duration(urdfText(), 6.5), bare) << inertia;
+  }
 }
 
 TEST(Adapter, RefusesToTimeAnythingWhenItsLimitsAreThePlaceholder) {

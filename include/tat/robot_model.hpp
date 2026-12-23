@@ -67,15 +67,14 @@ struct LinkInertia {
   Eigen::Vector4d inertial_orientation_xyzw = {0.0, 0.0, 0.0, 1.0};
 };
 
-/// The link parameters for one payload variant, read from that file.
+/// The links' parameters, read from such a file. Nothing in it is about a
+/// payload: see Payload.
 struct InertiaOverride {
-  double payload_kg = 0.0;
   std::vector<LinkInertia> links;
 
-  /// Reads the variant whose payload matches, and throws if the file
-  /// has none -- a silent fallback to the URDF's tensors is exactly the
-  /// failure this file exists to prevent.
-  static InertiaOverride fromYaml(const std::string &path, double payload_kg);
+  /// Throws if the list is missing or empty, names a link twice, or has a
+  /// number that is not finite or a mass or moment below zero.
+  static InertiaOverride fromYaml(const std::string &path);
 };
 
 /// What the arm carries, and where.
@@ -87,25 +86,34 @@ struct Payload {
   std::string link;
   /// Its centre of mass, in that link's own frame, in metres.
   Eigen::Vector3d center_of_mass = {0.0, 0.0, 0.0};
+  /// Its inertia about that centre of mass, along the link's axes, per
+  /// kilogram: m^2, so that a load of the same shape keeps it whatever
+  /// its mass. For a box of sides a, b and c the first entry is
+  /// (b*b + c*c) / 12. All zero is a point mass.
+  Eigen::Matrix3d inertia_per_kg = Eigen::Matrix3d::Zero();
 };
 
 /// The arm, optionally carrying a payload, and its inverse dynamics.
 ///
-/// A payload is a rigid point mass fixed to one of the arm's links, as
-/// the prototype models it: without an inertia file, the same extra link
-/// is spliced into the same URDF text and the whole thing is re-parsed.
+/// A payload is a rigid body fixed to one of the arm's links. Whatever
+/// else is fixed to the arm, a tool in the URDF for one, is part of the
+/// arm and counts besides.
 ///
 /// The limits have to name exactly this arm's movable joints, in any
 /// order, and every joint has to be a revolute one with a range: a
 /// torque limit in Nm means nothing on a sliding joint. A payload or an
-/// inertia that is not a finite number is refused.
+/// inertia that is not a finite number is refused, and so is an arm with a
+/// joint that moves no mass, which is what a URDF without inertias gives.
 class RobotModel {
  public:
   /// A payload of 0 kg loads the URDF untouched, which is what the
   /// prototype does, so the unloaded case is the identical body rather
   /// than a zero-mass link.
   /// inertia_override_path: a config file of per-link rigid-body
-  /// parameters to use instead of the URDF's inertia tensors. Empty
+  /// parameters to use instead of the URDF's, for the links it names: it
+  /// has to name every link that is itself on a joint, and none the arm
+  /// does not have. A link fixed to one of those, such as a tool, keeps
+  /// its mass from the URDF unless the file names it too. Empty
   /// means trust the URDF, which is right for a model whose inertias
   /// were authored rather than derived -- but it is NOT what the
   /// prototype did, so the golden tests pass

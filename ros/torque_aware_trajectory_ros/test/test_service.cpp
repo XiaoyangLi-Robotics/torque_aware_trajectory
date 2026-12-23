@@ -158,6 +158,19 @@ std::string kukaBody() {
          "\n    end_effector_link: lbr_iiwa_link_7\n";
 }
 
+/// The arm with a 5 kg tool fixed to its last link, in the URDF.
+std::string withTool(std::string urdf) {
+  urdf.insert(urdf.rfind("</robot>"),
+              "<link name=\"tool\"><inertial><mass value=\"5\"/>"
+              "<origin xyz=\"0 0 0.1\" rpy=\"0 0 0\"/>"
+              "<inertia ixx=\"0.05\" ixy=\"0\" ixz=\"0\" iyy=\"0.05\" "
+              "iyz=\"0\" izz=\"0.02\"/></inertial></link>"
+              "<joint name=\"tool_joint\" type=\"fixed\">"
+              "<parent link=\"lbr_iiwa_link_7\"/><child link=\"tool\"/>"
+              "<origin xyz=\"0 0 0.045\" rpy=\"0 0 0\"/></joint>");
+  return urdf;
+}
+
 /// A small move from rest to rest, slow enough for the empty arm.
 CertifyTrajectory::Request slowMove(const std::string &joint_prefix) {
   CertifyTrajectory::Request request;
@@ -225,6 +238,29 @@ TEST(Service, RefusesAPayloadWithNowhereToHangIt) {
   EXPECT_FALSE(response.certified);
   EXPECT_NE(response.message.find("end_effector_link"), std::string::npos)
       << response.message;
+}
+
+/// 5 kg fixed to the flange in the URDF, with either source of inertias:
+/// what is fixed to the arm counts, and what it carries comes on top.
+TEST(Service, CountsAToolFixedToTheArm) {
+  for (const std::string &body :
+       {kukaBody(), std::string("    inertia_yaml: urdf\n"
+                                "    end_effector_link: lbr_iiwa_link_7\n")}) {
+    const auto asked = [&body](const std::string &urdf, double payload) {
+      Service service(urdf, limitsFile(kukaLimits()) + body);
+      if (!service.ready()) throw std::runtime_error(service.log());
+      auto request = slowMove("lbr_iiwa_joint_");
+      request.payload_kg = payload;
+      return service.ask(request).max_utilization_as_given;
+    };
+    const double bare = asked(kukaUrdf(), 0.0);
+    const double tool = asked(withTool(kukaUrdf()), 0.0);
+    const double carried = asked(kukaUrdf(), 3.3);
+    const double both = asked(withTool(kukaUrdf()), 3.3);
+    EXPECT_GT(tool, bare + 0.1) << body;
+    EXPECT_GT(carried, bare + 0.05) << body;
+    EXPECT_NEAR(both - tool, carried - bare, 0.02) << body;
+  }
 }
 
 /// The failure this guards against: seven numbers fit any seven axes, so

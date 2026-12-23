@@ -227,6 +227,56 @@ TEST(EndEffector, HasToBeNamedForAPayload) {
   EXPECT_ANY_THROW(certification.modelFor(2.0));
 }
 
+/// Any mass, as it is: 7.0004 kg used to be served by the model built for
+/// 7 kg, and with an inertia file anything but 0, 2 and 7 was refused.
+TEST(Payload, IsNotRounded) {
+  auto parameters = without("inertia_yaml", realLimits());
+  parameters.emplace_back(
+      "inertia_yaml",
+      modelDirectory() + "/config/kuka_iiwa_pybullet_inertia.yaml");
+  const Certification certification = certificationWith(parameters);
+  for (const double mass : {7.0, 7.0004, 3.0, 1e-4})
+    EXPECT_EQ(certification.modelFor(mass).payload().mass_kg, mass);
+}
+
+TEST(Payload, HasTheShapeItIsGiven) {
+  const Eigen::VectorXd q = Eigen::VectorXd::Constant(7, 0.4),
+                        a = Eigen::VectorXd::Constant(7, 5.0);
+  const auto torque = [&](std::vector<rclcpp::Parameter> extra) {
+    auto parameters = realLimits();
+    parameters.insert(parameters.end(), extra.begin(), extra.end());
+    return Eigen::VectorXd(certificationWith(parameters)
+                               .modelFor(3.0)
+                               .inverseDynamics(q, 0.0 * q, a));
+  };
+  const auto parameter = [](std::vector<double> value) {
+    return rclcpp::Parameter("payload_inertia_per_kg_m2", std::move(value));
+  };
+  const Eigen::VectorXd point = torque({});
+  EXPECT_EQ(torque({parameter({0, 0, 0, 0, 0, 0})}), point);
+  // 3 kg of it is 0.12 kg m^2 about the last axis, and that axis is
+  // accelerating at several rad/s^2.
+  const Eigen::VectorXd shaped =
+      torque({parameter({0.03, 0.03, 0.04, 0.0, 0.0, 0.0})});
+  EXPECT_GT((shaped - point).cwiseAbs().maxCoeff(), 0.1);
+  // Order: ixx, iyy, izz, ixy, ixz, iyz.
+  auto node_parameters = realLimits();
+  node_parameters.push_back(parameter({0.03, 0.031, 0.04, 1e-3, 2e-3, 3e-3}));
+  const Certification certification = certificationWith(node_parameters);
+  Eigen::Matrix3d expected;
+  expected << 0.03, 1e-3, 2e-3, 1e-3, 0.031, 3e-3, 2e-3, 3e-3, 0.04;
+  EXPECT_EQ(certification.modelFor(1.0).payload().inertia_per_kg, expected);
+
+  for (const std::vector<double> &bad :
+       {std::vector<double>{0.03, 0.03, 0.04}, {0.01, 0.01, 0.05, 0, 0, 0},
+        {0.01, 0.01, std::nan(""), 0, 0, 0}}) {
+    auto parameters = realLimits();
+    parameters.push_back(parameter(bad));
+    EXPECT_NE(refusalOf(parameters).find("inertia"), std::string::npos)
+        << "refused when the node starts, not with the first payload";
+  }
+}
+
 /// A joint's name is not a link's, and a misspelt link is found out when
 /// the node starts rather than with the first payload.
 TEST(EndEffector, HasToBeALinkOfTheArm) {

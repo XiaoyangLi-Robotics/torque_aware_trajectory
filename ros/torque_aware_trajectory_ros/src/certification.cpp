@@ -88,6 +88,16 @@ Certification::Parameters Certification::Parameters::declare(
   if (offset.size() != 3)
     throw std::runtime_error("payload_offset_m needs three numbers");
   parameters.payload_offset_m = {offset[0], offset[1], offset[2]};
+  const auto inertia = parameterOr<std::vector<double>>(
+      node, scope + "payload_inertia_per_kg_m2",
+      {0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
+  if (inertia.size() != 6)
+    throw std::runtime_error(
+        "payload_inertia_per_kg_m2 needs six numbers: ixx, iyy, izz, ixy, "
+        "ixz, iyz");
+  parameters.payload_inertia_per_kg_m2 << inertia[0], inertia[3], inertia[4],
+      inertia[3], inertia[1], inertia[5],  //
+      inertia[4], inertia[5], inertia[2];
   parameters.sample_period_s =
       parameterOr<double>(node, scope + "sample_period_s", 0.02);
   parameters.max_waypoint_spacing_rad =
@@ -189,6 +199,15 @@ std::string Certification::describe() const {
          << parameters_.payload_offset_m.x() << ", "
          << parameters_.payload_offset_m.y() << ", "
          << parameters_.payload_offset_m.z() << ") m";
+  const Eigen::Matrix3d &inertia = parameters_.payload_inertia_per_kg_m2;
+  if (!parameters_.end_effector_link.empty()) {
+    if (inertia.isZero(0.0))
+      text << ", as a point mass";
+    else
+      text << " and an inertia per kg of (" << inertia(0, 0) << ", "
+           << inertia(1, 1) << ", " << inertia(2, 2) << ", " << inertia(0, 1)
+           << ", " << inertia(0, 2) << ", " << inertia(1, 2) << ") m^2";
+  }
   return text.str();
 }
 
@@ -249,8 +268,8 @@ Certification::followPayloadParameter(const rclcpp::Node::SharedPtr &node,
 }
 
 const tat::RobotModel &Certification::modelFor(double payload_kg) const {
-  // Checked here as well as in the model: the key below has no value for
-  // NaN, and could name a model that was built for something else.
+  // Checked here as well as in the model: NaN has no place in the order
+  // the models are kept in.
   if (!std::isfinite(payload_kg))
     throw std::invalid_argument("a payload has to be a finite mass");
   if (payload_kg < 0.0)
@@ -258,19 +277,18 @@ const tat::RobotModel &Certification::modelFor(double payload_kg) const {
   if (payload_kg > 0.0 && parameters_.end_effector_link.empty())
     throw std::invalid_argument(
         "a payload needs end_effector_link, the link it is fixed to");
-  const long key = std::lround(payload_kg * 1000.0);
   const std::lock_guard<std::mutex> lock(mutex_);
-  const auto found = models_.find(key);
+  const auto found = models_.find(payload_kg);
   if (found != models_.end()) return *found->second;
   auto model = std::make_unique<tat::RobotModel>(tat::RobotModel::fromXml(
       parameters_.robot_description, limits_,
       {payload_kg, parameters_.end_effector_link,
-       parameters_.payload_offset_m},
+       parameters_.payload_offset_m, parameters_.payload_inertia_per_kg_m2},
       parameters_.inertia_yaml == Parameters::kUrdfInertia
           ? std::string()
           : parameters_.inertia_yaml));
   const tat::RobotModel &reference = *model;
-  models_.emplace(key, std::move(model));
+  models_.emplace(payload_kg, std::move(model));
   return reference;
 }
 

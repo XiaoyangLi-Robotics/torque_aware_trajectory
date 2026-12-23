@@ -81,6 +81,10 @@ class Certification {
     double payload_kg = 0.0;
     /// The payload's centre of mass, in the frame of end_effector_link.
     Eigen::Vector3d payload_offset_m = {0.0, 0.0, 0.05};
+    /// Its inertia about that point, per kilogram; see
+    /// tat::Payload::inertia_per_kg. All zero is a point mass. As a
+    /// parameter: ixx, iyy, izz, ixy, ixz, iyz.
+    Eigen::Matrix3d payload_inertia_per_kg_m2 = Eigen::Matrix3d::Zero();
     double sample_period_s = 0.02;
     double max_waypoint_spacing_rad = 0.01;
     /// How much slack a trajectory handed to us may use before it is
@@ -270,9 +274,9 @@ class Certification {
   /// executor thread while a plan is being retimed on another.
   double payload_kg_ = 0.0;
   std::vector<std::string> joint_names_;
-  /// Keyed by payload in grams, so that a float comparison does not
-  /// decide whether a model is reused.
-  mutable std::map<long, std::unique_ptr<tat::RobotModel>> models_;
+  /// Keyed by payload in kilograms, exactly: a model answers for the mass
+  /// it was built with and no other.
+  mutable std::map<double, std::unique_ptr<tat::RobotModel>> models_;
   mutable std::mutex mutex_;
 };
 

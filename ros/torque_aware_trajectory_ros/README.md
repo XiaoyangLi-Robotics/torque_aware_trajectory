@@ -47,13 +47,19 @@ The launch file's arguments:
 | `limits_yaml` | that arm's limits | torque and velocity limits by joint name |
 | `inertia_yaml` | that arm's per-link inertia file | a file, or the word `urdf` for the inertias in the URDF |
 | `end_effector_link` | `lbr_iiwa_link_7` | the link the payload is fixed to |
-| `payload_kg` | 7.0 | |
+| `payload_kg` | 7.0 | any mass from zero up |
+| `payload_offset_m` | `[0.0, 0.0, 0.05]` | the payload's centre of mass in that link's frame |
+| `payload_inertia_per_kg_m2` | a point mass | its inertia about that point for each kilogram, `[ixx, iyy, izz, ixy, ixz, iyz]` |
 | `controller_recheck` | true | |
 
 The first four describe one arm and go together. With any other `urdf`,
 nothing is started unless `limits_yaml` and `inertia_yaml` are given too,
 even if its joints and links have the KUKA's names, and a payload is
-refused without an `end_effector_link`. The library's install location
+refused without an `end_effector_link`. The 50 mm is the load this
+library was aligned with, so give your own load's. A tool that is in the
+URDF, fixed to the arm, is part of the arm: its mass counts whether the
+inertias come from the URDF or from a file that does not mention it, and
+it does not belong in `payload_kg` as well. The library's install location
 is recorded when this package is built, since the library lives in a
 prefix of its own.
 

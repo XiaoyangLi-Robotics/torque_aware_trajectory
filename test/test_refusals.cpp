@@ -105,7 +105,7 @@ TEST(NotANumber, IsNotAnInertia) {
   for (const std::string key :
        {"mass_kg:", "local_inertia_diagonal:", "local_inertial_position:",
         "local_inertial_orientation_xyzw:"}) {
-    // The second link of the 0 kg variant: the first is the fixed base.
+    // The second link: the first is the fixed base.
     const auto link = whole.find("lbr_iiwa_link_1");
     ASSERT_NE(link, std::string::npos);
     const auto at = whole.find(key, link);

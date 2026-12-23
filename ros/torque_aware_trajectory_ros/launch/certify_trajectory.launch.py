@@ -30,6 +30,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+import yaml
 
 
 def read(path):
@@ -55,6 +56,22 @@ def kuka_config(package, name):
 def kuka_urdf(package):
     return os.path.join(library_share(package), "models", "kuka_iiwa",
                         "model.urdf")
+
+
+def numbers(context, name, count):
+    """A list argument as a parameter, or nothing if it was not given."""
+    text = LaunchConfiguration(name).perform(context)
+    if not text:
+        return {}
+    try:
+        values = [float(value) for value in yaml.safe_load(text)]
+    except (TypeError, ValueError, yaml.YAMLError):
+        values = []
+    if len(values) != count:
+        raise RuntimeError(f"{name} has to be a list of {count} numbers, "
+                           f"such as [{', '.join(['0.0'] * count)}], not "
+                           f"{text}")
+    return {name: values}
 
 
 def setup(context, *args, **kwargs):
@@ -98,6 +115,8 @@ def setup(context, *args, **kwargs):
                     "end_effector_link": link,
                     "payload_kg": float(
                         LaunchConfiguration("payload_kg").perform(context)),
+                    **numbers(context, "payload_offset_m", 3),
+                    **numbers(context, "payload_inertia_per_kg_m2", 6),
                     "controller_recheck": LaunchConfiguration(
                         "controller_recheck").perform(context) == "true",
                 },
@@ -134,6 +153,15 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "payload_kg", default_value="7.0",
             description="mass at the end effector, in kg"),
+        DeclareLaunchArgument(
+            "payload_offset_m", default_value="",
+            description="the payload's centre of mass in the frame of "
+                        "end_effector_link; [0.0, 0.0, 0.05] if not given"),
+        DeclareLaunchArgument(
+            "payload_inertia_per_kg_m2", default_value="",
+            description="the payload's inertia about that point for each "
+                        "kilogram, as [ixx, iyy, izz, ixy, ixz, iyz]; a "
+                        "point mass if not given"),
         DeclareLaunchArgument(
             "controller_recheck", default_value="true",
             description="also judge the motion joint_trajectory_controller "
