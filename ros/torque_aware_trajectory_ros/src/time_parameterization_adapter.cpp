@@ -167,6 +167,10 @@ class TorqueAwareTimeParameterization
     // limit.
     write(trajectory, group, group_joints, certificate);
     const tat::TorqueCertificate &torque = certificate.torque.front();
+    // The trajectory is there to be looked at, so say where to look.
+    std::string where;
+    for (const auto &violation : certification_->firstViolations(certificate))
+      where += "; first " + violation.describe();
     if (!torque.certified) {
       fail(response,
            certificate.torque_limited_by_gravity
@@ -183,10 +187,11 @@ class TorqueAwareTimeParameterization
                                    "the torque recheck is off") +
                      ": axis " +
                      std::to_string(torque.violations.front().axis + 1) +
-                     " would need " +
+                     " would need up to " +
                      std::to_string(torque.violations.front().torque) +
                      " Nm of " +
-                     std::to_string(torque.violations.front().limit) + " Nm");
+                     std::to_string(torque.violations.front().limit) + " Nm" +
+                     where);
       return;
     }
     if (certificate.controller && !certificate.controller->certified()) {
@@ -197,7 +202,7 @@ class TorqueAwareTimeParameterization
            "is still over an actuator limit after " +
                std::to_string(certificate.controller->passes) +
                " stretch(es): " + std::to_string(100.0 * between.max_utilization) +
-               "% of a limit");
+               "% of a limit" + where);
       return;
     }
     RCLCPP_INFO(*logger_,

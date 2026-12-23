@@ -2,6 +2,7 @@
 #define TAT_CONTROLLER_INTERPOLATION_HPP
 
 #include <Eigen/Core>
+#include <optional>
 #include <vector>
 
 #include "tat/robot_model.hpp"
@@ -86,6 +87,16 @@ SampledTrajectory controllerMotion(const SampledTrajectory &waypoints,
 /// a velocity step on some axis larger than `tolerance`, in rad/s.
 /// Zero for the other two, which are continuous in velocity.
 int velocitySteps(const SampledTrajectory &waypoints, double tolerance = 1e-9);
+
+/// The first of them, and of the axes that step there the one that steps
+/// most.
+struct VelocityStep {
+  double time = 0.0;
+  int axis = 0;
+  double step = 0.0;  ///< signed, rad/s
+};
+std::optional<VelocityStep> firstVelocityStep(
+    const SampledTrajectory &waypoints, double tolerance = 1e-9);
 
 /// The same waypoints, slower: times multiplied by `scale`, velocities
 /// divided by it, accelerations by its square. The quintic through the

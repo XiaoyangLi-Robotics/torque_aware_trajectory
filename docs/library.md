@@ -79,7 +79,7 @@ is one reason; two more are specific to this code:
 
 `ci/test.sh` runs all of them.
 
-`ctest` runs twelve in the library, and `colcon test` another 81 cases
+`ctest` runs thirteen in the library, and `colcon test` another 84 cases
 in the wrapper package, ten of them launching its launch file, and 11 in
 the demo package. Three of the demo's
 are built only where `joint_trajectory_controller` is installed, which
@@ -87,7 +87,8 @@ CI and the Docker image now do. Four of the library's check
 one thing each against the prototype -- the spline fit, inverse
 dynamics, the time-rescaling loop, and the feasibility rules -- three
 check the pipeline, two check the rechecks, which the prototype does
-not have, and three check what is put in: limits, numbers and payload:
+not have, three check what is put in, limits, numbers and payload, and one checks
+where a violation is said to begin:
 
 | test | what it holds to account |
 |---|---|
@@ -103,6 +104,7 @@ not have, and three check what is put in: limits, numbers and payload:
 | `limits` | limits reach the joint they name whatever order they come in, and are refused when a name is missing, extra, repeated or absent, or a number or the source is left out; only revolute joints with a range are accepted |
 | `refusals` | NaN and infinity are refused wherever a number comes in -- limits, payload, centre of mass, inertias, times, positions, velocities, accelerations, settings -- and as a torque; waypoint times have to increase |
 | `payload` | a payload hangs on a link the arm has, and ends up in the right place when that link is away from its joint and turned against it; torque is linear in its mass, and within 1e-10 Nm of what the URDF parser makes of the same load written into the URDF; a 5 kg tool in the URDF is the same as that tool carried, with and without an inertia file; inertias that are missing, negative, impossible or another arm's are refused |
+| `first_violation` | the first moment over a torque or speed limit, or at which velocity steps, is the earliest and not the worst, and there is one exactly when the trajectory fails at that tolerance |
 
 The demo package's `test_controller_quintic` checks the library's
 quintic, cubic and straight line against the controller's own compiled
@@ -129,7 +131,7 @@ exactly on it, which is inside -- with PyBullet's verdict on each.
 | `tat::CubicPath` | a piecewise cubic through joint space; fits with not-a-knot or clamped ends |
 | `tat::SplineTrajectory` | turns TOPP-RA's answer into position against time |
 | `tat::TimeParameterizer` | the solve: velocity, acceleration and torque constraints, Seidel, then the rescaling |
-| `tat::TorqueChecker` | does this trajectory stay inside the actuator limits -- empty, loaded, or both |
+| `tat::TorqueChecker` | does this trajectory stay inside the actuator limits -- empty, loaded, or both -- and if not, when, on which axis and by how much it first goes over |
 | `tat::ControllerRecheck` | the motion `joint_trajectory_controller` interpolates between the waypoints, probed every 0.1 ms, and the stretch that puts it inside the limits |
 | `tat::CollisionChecker` | distance to the obstacles, and the trajectory-level recheck |
 | `tat::TrajectoryCertifier` | all of it, from the planner's path to a verdict |

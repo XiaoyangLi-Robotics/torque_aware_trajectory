@@ -6,6 +6,8 @@
 // does to a request before and after the class sees it.
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
@@ -287,6 +289,93 @@ TEST(Service, RefusesALoadNobodyDescribed) {
   EXPECT_FALSE(response.certified);
   EXPECT_NE(response.message.find("payload_offset_m"), std::string::npos)
       << response.message;
+}
+
+/// When, which joint and how much. The joints are sent in the opposite
+/// order, so a joint picked by its place in the message comes out wrong.
+TEST(Service, SaysWhereALimitIsFirstExceeded) {
+  Service service(kukaUrdf(), limitsFile(kukaLimits()) + kukaBody());
+  ASSERT_TRUE(service.ready()) << service.log();
+  auto request = slowMove("lbr_iiwa_joint_");
+  EXPECT_TRUE(service.ask(request).first_violations.empty());
+
+  // Joint 3 swings through 1.5 rad in the second second: at its limit of
+  // 1.75 rad/s after a while, and over it until it slows down.
+  request.trajectory.points[2].positions[2] = 1.5;
+  auto &joints = request.trajectory.joint_names;
+  std::reverse(joints.begin(), joints.end());
+  for (auto &point : request.trajectory.points)
+    for (auto *field : {&point.positions, &point.velocities,
+                        &point.accelerations})
+      std::reverse(field->begin(), field->end());
+  auto response = service.ask(request);
+  EXPECT_FALSE(response.certified);
+  ASSERT_EQ(response.first_violations.size(), 1u) << response.message;
+  const auto speed = response.first_violations.front();
+  EXPECT_EQ(speed.kind, "speed");
+  EXPECT_EQ(speed.joint, "lbr_iiwa_joint_3");
+  EXPECT_NEAR(speed.limit, 1.75, 0.05);
+  // Rest to rest in a second, a quintic turns at 1.5 * 30 x^2 (1 - x)^2.
+  const auto turning = [](double x) {
+    return 1.5 * 30.0 * x * x * (1.0 - x) * (1.0 - x);
+  };
+  const double x = speed.time_from_start_sec - 1.0;
+  EXPECT_NEAR(speed.value, turning(x), 1e-6);
+  EXPECT_GT(speed.value, speed.limit);
+  EXPECT_LE(turning(x - 1.01e-4), speed.limit);
+  EXPECT_NEAR(speed.excess, speed.value - speed.limit, 1e-12);
+  EXPECT_NE(response.message.find("lbr_iiwa_joint_3"), std::string::npos)
+      << response.message;
+
+  // The same swing in a tenth of the time: torque goes first, being
+  // needed to start, and speed after it.
+  request.trajectory.points[2].time_from_start.sec = 1;
+  request.trajectory.points[2].time_from_start.nanosec = 100000000;
+  response = service.ask(request);
+  ASSERT_EQ(response.first_violations.size(), 2u) << response.message;
+  EXPECT_EQ(response.first_violations[0].kind, "torque");
+  EXPECT_EQ(response.first_violations[1].kind, "speed");
+  EXPECT_LT(response.first_violations[0].time_from_start_sec,
+            response.first_violations[1].time_from_start_sec);
+  for (const auto &violation : response.first_violations) {
+    EXPECT_GT(violation.time_from_start_sec, 1.0);
+    EXPECT_LT(violation.time_from_start_sec, 1.1);
+    EXPECT_NEAR(violation.excess, std::abs(violation.value) - violation.limit,
+                1e-9);
+    EXPECT_GT(violation.excess, 0.0);
+  }
+
+  // Positions alone: a straight line, and joint 3 sets off at a bend.
+  request.trajectory.points[2].time_from_start.sec = 2;
+  request.trajectory.points[2].time_from_start.nanosec = 0;
+  for (auto &point : request.trajectory.points) {
+    point.velocities.clear();
+    point.accelerations.clear();
+  }
+  response = service.ask(request);
+  ASSERT_FALSE(response.first_violations.empty()) << response.message;
+  const auto &step = response.first_violations.front();
+  EXPECT_EQ(step.kind, "velocity_step");
+  EXPECT_EQ(step.joint, "lbr_iiwa_joint_3");
+  EXPECT_DOUBLE_EQ(step.time_from_start_sec, 1.0);
+  EXPECT_NEAR(step.value, 1.5, 1e-9);
+}
+
+/// The node's tolerance decides what is over, for the list as for the
+/// verdict.
+TEST(Service, SaysNothingIsExceededExactlyWhenItCertifies) {
+  auto request = slowMove("lbr_iiwa_joint_");
+  request.trajectory.points[2].positions[2] = 0.95;  // peaks 2 % over
+  for (const auto &[tolerance, passes] :
+       std::vector<std::pair<std::string, bool>>{{"0.0", false},
+                                                 {"0.1", true}}) {
+    Service service(kukaUrdf(), limitsFile(kukaLimits()) + kukaBody() +
+                                    "    tolerance: " + tolerance + "\n");
+    ASSERT_TRUE(service.ready()) << service.log();
+    const auto response = service.ask(request);
+    EXPECT_EQ(response.certified, passes) << response.message;
+    EXPECT_EQ(response.first_violations.empty(), passes);
+  }
 }
 
 /// 5 kg fixed to the flange in the URDF, with either source of inertias:

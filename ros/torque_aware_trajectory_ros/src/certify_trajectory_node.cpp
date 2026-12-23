@@ -97,6 +97,22 @@ std::vector<double> toStdVector(const Eigen::VectorXd &values) {
 
 }  // namespace
 
+std::vector<msg::LimitViolation> toMessages(
+    const Certification::Violations &violations) {
+  std::vector<msg::LimitViolation> messages;
+  for (const auto &violation : violations) {
+    msg::LimitViolation message;
+    message.kind = violation.kind;
+    message.time_from_start_sec = violation.time;
+    message.joint = violation.joint;
+    message.value = violation.value;
+    message.limit = violation.limit;
+    message.excess = violation.excess;
+    messages.push_back(std::move(message));
+  }
+  return messages;
+}
+
 class CertifyTrajectoryNode {
  public:
   explicit CertifyTrajectoryNode(const rclcpp::Node::SharedPtr &node)
@@ -210,6 +226,8 @@ class CertifyTrajectoryNode {
         const bool within_speed =
             response.max_velocity_fraction_as_given <= slack;
         response.certified_as_given = within_torque && within_speed;
+        Certification::Violations over =
+            certification_.firstViolations(certificate, times, velocities);
         std::string executed_message;
         if (certification_.parameters().controller_recheck) {
           // The fields as the message carries them: the controller
@@ -237,6 +255,7 @@ class CertifyTrajectoryNode {
                 executed.max_velocity_fraction;
             response.certified_as_executed =
                 executed.within(certification_.parameters().tolerance);
+            over = Certification::earliest(over, executed.first_violations);
             executed_message =
                 "; as joint_trajectory_controller would execute it (" +
                 response.controller_interpolation + ", " +
@@ -286,6 +305,9 @@ class CertifyTrajectoryNode {
                                                               "velocity")) +
                              " limits") +
                   " at its points" + executed_message;
+        for (const auto &violation : over)
+          message += "; first " + violation.describe();
+        response.first_violations = toMessages(over);
       } catch (const std::exception &error) {
         // Judging the timing it came with and offering a timing that
         // works are two separate services. Failing at the first is
@@ -326,6 +348,10 @@ class CertifyTrajectoryNode {
                    std::to_string(
                        certificate.torque.front().max_utilization) +
                    " of limit";
+        const auto over = certification_.firstViolations(certificate);
+        for (const auto &violation : over)
+          message += ", not certified: first " + violation.describe();
+        response.first_violations_retimed = toMessages(over);
       }
     }
 

@@ -181,6 +181,30 @@ class Certification {
   followPayloadParameter(const rclcpp::Node::SharedPtr &node,
                          const std::string &prefix);
 
+  /// The first moment something is over one kind of limit, in the words
+  /// both entry points use. See msg/LimitViolation.msg.
+  struct Violation {
+    std::string kind;
+    double time = 0.0;
+    std::string joint;
+    double value = 0.0, limit = 0.0, excess = 0.0;
+    /// "over at 0.4123 s: lbr_iiwa_joint_2 needs -190.2 Nm of 176 Nm, ..."
+    std::string describe() const;
+  };
+  using Violations = std::vector<Violation>;
+  /// The first of each kind in either, earliest first.
+  static Violations earliest(const Violations &one, const Violations &other);
+
+  /// The first torque and the first speed over a limit in a motion that was
+  /// checked, at this node's tolerance.
+  Violations firstViolations(const tat::TorqueCertificate &torque,
+                             const Eigen::VectorXd &times,
+                             const Eigen::MatrixXd &velocities) const;
+  /// The first torque over a limit in a retiming, at its points or between
+  /// them. Without tolerance, like the retiming's own verdict, so empty
+  /// when that is a yes.
+  Violations firstViolations(const tat::Certificate &retimed) const;
+
   /// Reorder columns of `values`, whose columns are named by
   /// `names`, into the model's own joint order. Throws if a joint the
   /// model needs is not named, if one is named twice, or if one is named
@@ -233,6 +257,8 @@ class Certification {
     /// velocity steps there, so acceleration and torque are unbounded
     /// and the motion cannot be certified, whatever the probes say.
     int velocity_steps = 0;
+    /// At this node's tolerance: empty exactly when within() that.
+    Violations first_violations;
     int probes = 0;
     /// Within every limit, allowing `tolerance` over.
     bool within(double tolerance) const {

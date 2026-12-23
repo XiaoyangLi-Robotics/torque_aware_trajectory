@@ -54,10 +54,20 @@ bool certified_as_executed
 float64 max_utilization_as_executed
 float64 max_velocity_fraction_as_executed
 
+# Where the trajectory as it arrived first goes over: at most one entry
+# for each kind of limit, earliest first, over everything that was judged,
+# its points and the controller's motion between them. Empty when
+# certified_as_given is true, and when its timing could not be judged at
+# all, in which case message says why.
+LimitViolation[] first_violations
+
 # The retiming, when one was asked for and the solver found one.
 bool retimed_available
 bool certified_retimed
 float64 max_utilization_retimed
+# The same for a retiming that is not certified, with times in `retimed`.
+# Torque only, which is what a retiming is judged by.
+LimitViolation[] first_violations_retimed
 float64 duration_sec
 # How long the solver's own answer lasts before the rescaling loop
 # lengthens it to respect the limits at the sampled instants. A property

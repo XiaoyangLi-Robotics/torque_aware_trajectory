@@ -16,7 +16,11 @@
 #include <memory>
 #include <utility>
 #include <sstream>
+#include <cstdarg>
+#include <cstdio>
 #include <optional>
+#include <rcutils/logging.h>
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -254,6 +258,54 @@ TEST(Adapter, CountsAToolFixedToTheArmAndAnyPayload) {
     EXPECT_GT(duration(withTool(urdfText()), 0.0), bare) << inertia;
     EXPECT_GT(duration(urdfText(), 6.5), bare) << inertia;
   }
+}
+
+/// MoveIt has no field for it, so the plugin says it in the log: when,
+/// which joint by name, and by how much.
+TEST(Adapter, SaysWhereALimitIsFirstExceeded) {
+  static std::string said;
+  said.clear();
+  const auto before = rcutils_logging_get_output_handler();
+  rcutils_logging_set_output_handler(
+      [](const rcutils_log_location_t *, int, const char *,
+         rcutils_time_point_value_t, const char *format, va_list *arguments) {
+        char text[4096];
+        va_list copy;
+        va_copy(copy, *arguments);
+        std::vsnprintf(text, sizeof text, format, copy);
+        va_end(copy);
+        said += std::string(text) + "\n";
+      });
+  Loader loader;
+  auto adapter = loader.load();
+  const auto node = configuredNode(7.0);
+  // With the rechecks off and a coarse path, the retiming is left 6 % over.
+  node->declare_parameter("max_waypoint_spacing_rad", 0.1);
+  node->declare_parameter("torque_recheck", false);
+  node->declare_parameter("controller_recheck", false);
+  adapter->initialize(node, "");
+  planning_interface::MotionPlanRequest request;
+  request.group_name = "manipulator";
+  planning_interface::MotionPlanResponse response;
+  response.trajectory = plannedPath(robotModel());
+  response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+  adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+  rcutils_logging_set_output_handler(before);
+
+  ASSERT_EQ(response.error_code.val,
+            moveit_msgs::msg::MoveItErrorCodes::FAILURE)
+      << "nothing was over, so this shows nothing";
+  std::smatch found;
+  ASSERT_TRUE(std::regex_search(
+      said, found,
+      std::regex("first over at ([0-9.]+) s: (lbr_iiwa_joint_[1-7]) needs "
+                 "(-?[0-9.]+) Nm of ([0-9.]+) Nm, ([0-9.]+) Nm over")))
+      << said;
+  const double time = std::stod(found[1]);
+  EXPECT_GE(time, 0.0);
+  EXPECT_LE(time, response.trajectory->getDuration());
+  EXPECT_NEAR(std::abs(std::stod(found[3])) - std::stod(found[4]),
+              std::stod(found[5]), 2e-3);
 }
 
 TEST(Adapter, RefusesToTimeAnythingWhenItsLimitsAreThePlaceholder) {

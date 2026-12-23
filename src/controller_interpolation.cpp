@@ -169,6 +169,23 @@ int velocitySteps(const SampledTrajectory &w, double tolerance) {
   return steps;
 }
 
+std::optional<VelocityStep> firstVelocityStep(const SampledTrajectory &w,
+                                              double tolerance) {
+  if (requireWaypoints(w) != Interpolation::kLinear) return std::nullopt;
+  for (int s = 1; s + 1 < w.times.size(); ++s) {
+    const Eigen::VectorXd in =
+        (w.positions.row(s) - w.positions.row(s - 1)).transpose() /
+        (w.times(s) - w.times(s - 1));
+    const Eigen::VectorXd out =
+        (w.positions.row(s + 1) - w.positions.row(s)).transpose() /
+        (w.times(s + 1) - w.times(s));
+    int axis = 0;
+    if ((out - in).cwiseAbs().maxCoeff(&axis) > tolerance)
+      return VelocityStep{w.times(s), axis, out(axis) - in(axis)};
+  }
+  return std::nullopt;
+}
+
 Probes probesFor(const SampledTrajectory &w, const Probing &probing) {
   const Interpolation kind = requireWaypoints(w);
   if (probing.grid_step < 0.0) throw std::invalid_argument("grid_step must not be negative");

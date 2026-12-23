@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <sstream>
 #include <stdexcept>
 
@@ -419,6 +420,78 @@ tat::TorqueCertificate Certification::asGiven(
   return tat::TorqueChecker(modelFor(payload_kg)).check(trajectory);
 }
 
+namespace {
+Certification::Violation torqueViolation(const tat::TorqueViolation &over,
+                                         const std::string &joint) {
+  return {"torque", over.time, joint, over.torque, over.limit, over.excess()};
+}
+}  // namespace
+
+std::string Certification::Violation::describe() const {
+  std::ostringstream text;
+  text << std::fixed << std::setprecision(4) << "over at " << time << " s: "
+       << joint;
+  if (kind == "velocity_step") {
+    text << "'s velocity jumps by " << value << " rad/s";
+    return text.str();
+  }
+  const char *unit = kind == "torque" ? " Nm" : " rad/s";
+  text << (kind == "torque" ? " needs " : " turns at ") << value << unit
+       << " of " << limit << unit << ", " << excess << unit << " over";
+  return text.str();
+}
+
+Certification::Violations Certification::earliest(const Violations &one,
+                                                  const Violations &other) {
+  Violations all = one;
+  for (const Violation &violation : other) {
+    const auto same =
+        std::find_if(all.begin(), all.end(), [&](const Violation &known) {
+          return known.kind == violation.kind;
+        });
+    if (same == all.end())
+      all.push_back(violation);
+    else if (violation.time < same->time)
+      *same = violation;
+  }
+  std::stable_sort(all.begin(), all.end(),
+                   [](const Violation &left, const Violation &right) {
+                     return left.time < right.time;
+                   });
+  return all;
+}
+
+Certification::Violations Certification::firstViolations(
+    const tat::TorqueCertificate &torque, const Eigen::VectorXd &times,
+    const Eigen::MatrixXd &velocities) const {
+  Violations torques, speeds;
+  if (const auto over = torque.firstOver(parameters_.tolerance))
+    torques.push_back(torqueViolation(
+        *over, joint_names_[static_cast<std::size_t>(over->axis)]));
+  if (const auto over = tat::firstOverSpeed(times, velocities, limits_.velocity,
+                                            parameters_.tolerance))
+    speeds.push_back({"speed", over->time,
+                      joint_names_[static_cast<std::size_t>(over->axis)],
+                      over->velocity, over->limit, over->excess()});
+  return earliest(torques, speeds);
+}
+
+Certification::Violations Certification::firstViolations(
+    const tat::Certificate &retimed) const {
+  Violations found;
+  const auto add = [&](const std::vector<tat::TorqueCertificate> &checked) {
+    for (const auto &torque : checked)
+      if (const auto over = torque.firstOver())
+        found = earliest(
+            found, {torqueViolation(
+                       *over,
+                       joint_names_[static_cast<std::size_t>(over->axis)])});
+  };
+  add(retimed.torque);
+  if (retimed.controller) add(retimed.controller->torque);
+  return found;
+}
+
 Certification::Executed Certification::asExecuted(
     const Eigen::VectorXd &times, const Eigen::MatrixXd &positions,
     const Eigen::MatrixXd &velocities, const Eigen::MatrixXd &accelerations,
@@ -440,6 +513,14 @@ Certification::Executed Certification::asExecuted(
   executed.probes = probes.size();
   executed.torque = tat::TorqueChecker(modelFor(payload_kg)).check(motion);
   executed.max_velocity_fraction = maxVelocityFraction(motion.velocities);
+  executed.first_violations =
+      firstViolations(executed.torque, motion.times, motion.velocities);
+  if (const auto step = tat::firstVelocityStep(waypoints))
+    executed.first_violations = earliest(
+        {{"velocity_step", step->time,
+          joint_names_[static_cast<std::size_t>(step->axis)], step->step, 0.0,
+          std::abs(step->step)}},
+        executed.first_violations);
   return executed;
 }
 

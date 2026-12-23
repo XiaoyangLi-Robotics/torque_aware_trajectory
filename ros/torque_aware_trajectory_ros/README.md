@@ -109,7 +109,7 @@ rejected as a whole, and the node does not start on a parameter that is
 one. Every comparison with NaN is false, so it would otherwise count as
 never over a limit.
 
-Three details worth knowing before reading a response:
+Four details worth knowing before reading a response:
 
 **Limits belong to named joints.** They are matched to the robot by
 joint name, and the node does not start, and the plugin times nothing,
@@ -129,6 +129,15 @@ holds a planning group to the same rule.
 but a caller asking whether the arm can drive something is owed the
 other answer too: a trajectory can sit well inside every torque limit
 and still ask an axis to turn faster than it can.
+
+**A refusal says where.** `first_violations` holds the first moment the
+trajectory is over each kind of limit -- `torque`, `speed`, or
+`velocity_step` for a jump in velocity -- with the time, the joint's name,
+the value, the limit and the excess, earliest first. It covers the points
+and the controller's motion between them, so a time is within 0.1 ms of
+the crossing, and it is empty exactly when the trajectory as given was
+judged and passed. `message` says the same in words, and so does the
+plugin's error in the log, MoveIt having no field for it.
 
 ## The adapter
 

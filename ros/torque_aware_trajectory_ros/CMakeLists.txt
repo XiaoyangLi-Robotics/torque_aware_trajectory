@@ -18,6 +18,7 @@ find_package(moveit_ros_planning REQUIRED)
 find_package(torque_aware REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
+  msg/LimitViolation.msg
   srv/CertifyTrajectory.srv
   DEPENDENCIES trajectory_msgs builtin_interfaces
 )

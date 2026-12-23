@@ -19,7 +19,53 @@ void requireFinite(const Eigen::MatrixXd &values, const char *what) {
                                   " that is not a finite number");
 }
 
+/// With one, "over" would begin below the limit, where no violation is
+/// recorded, and "nothing over" would not mean what it says.
+void requireTolerance(double tolerance) {
+  if (!std::isfinite(tolerance) || tolerance < 0.0)
+    throw std::invalid_argument(
+        "a tolerance has to be a finite number, zero or more");
+}
+
 }  // namespace
+
+std::optional<TorqueViolation> TorqueCertificate::firstOver(
+    double tolerance) const {
+  requireTolerance(tolerance);
+  std::optional<TorqueViolation> first;
+  for (const TorqueViolation &violation : violations) {
+    if (!(violation.utilization > 1.0 + tolerance)) continue;
+    // Worst first, so of several at one time the worst is met first.
+    if (!first || violation.time < first->time) first = violation;
+  }
+  return first;
+}
+
+std::optional<SpeedViolation> firstOverSpeed(const Eigen::VectorXd &times,
+                                             const Eigen::MatrixXd &velocities,
+                                             const Eigen::VectorXd &limits,
+                                             double tolerance) {
+  requireTolerance(tolerance);
+  if (velocities.rows() != times.size() || velocities.cols() != limits.size())
+    throw std::invalid_argument(
+        "a velocity is needed for every time and every axis");
+  requireFinite(times, "time");
+  requireFinite(velocities, "velocity");
+  if (!limits.allFinite() || (limits.array() <= 0.0).any())
+    throw std::invalid_argument(
+        "every velocity limit must be finite and strictly positive");
+  std::optional<SpeedViolation> first;
+  for (int row = 0; row < times.size(); ++row)
+    for (int axis = 0; axis < limits.size(); ++axis) {
+      const double utilization = std::abs(velocities(row, axis)) / limits(axis);
+      if (!(utilization > 1.0 + tolerance)) continue;
+      if (!first || times(row) < first->time ||
+          (times(row) == first->time && utilization > first->utilization))
+        first = SpeedViolation{times(row), axis, velocities(row, axis),
+                               limits(axis), utilization};
+    }
+  return first;
+}
 
 TorqueChecker::TorqueChecker(const RobotModel &model) : model_(model) {}
 
