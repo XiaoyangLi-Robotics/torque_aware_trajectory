@@ -42,7 +42,7 @@ struct Limits {
   static Limits fromYaml(const std::string &path, int dof);
 
   /// Limits given directly, held to the same bar: every joint named once,
-  /// a source, nothing non-positive, and not the URDF's placeholder of
+  /// a source, nothing non-positive or not finite, and not the URDF's placeholder of
   /// 300 Nm on every joint. dry_friction may be left empty for zero
   /// friction, as the prototype has it.
   static Limits checked(const std::vector<std::string> &joint_names,
@@ -88,7 +88,8 @@ struct InertiaOverride {
 ///
 /// The limits have to name exactly this arm's movable joints, in any
 /// order, and every joint has to be a revolute one with a range: a
-/// torque limit in Nm means nothing on a sliding joint.
+/// torque limit in Nm means nothing on a sliding joint. A payload or an
+/// inertia that is not a finite number is refused.
 class RobotModel {
  public:
   /// payload_mass_kg == 0 loads the URDF untouched, which is what the
@@ -121,6 +122,7 @@ class RobotModel {
   RobotModel(RobotModel &&) noexcept;
 
   /// Required joint torque for a motion: gravity, inertia, Coriolis.
+  /// Throws rather than return a torque that is not a finite number.
   Eigen::VectorXd inverseDynamics(const Eigen::VectorXd &q,
                                   const Eigen::VectorXd &velocity,
                                   const Eigen::VectorXd &acceleration) const;

@@ -8,8 +8,13 @@
 #include <pinocchio/parsers/urdf.hpp>
 #include <yaml-cpp/yaml.h>
 
+#include <boost/property_tree/ptree.hpp>
+#include <boost/property_tree/xml_parser.hpp>
+
 #include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 
@@ -43,6 +48,51 @@ std::string readFile(const std::string &path) {
   std::stringstream buffer;
   buffer << file.rdbuf();
   return buffer.str();
+}
+
+/// Refuse a URDF with an <inertial> the URDF parser cannot read.
+///
+/// The parser does not refuse it. It prints an error, leaves the link's
+/// mass at zero and carries on, so by the time there is a model there is
+/// nothing in it to notice: a link of 3 kg with its mass written as
+/// "nan" is an arm that is 3 kg lighter.
+void requireReadableInertias(const std::string &urdf) {
+  boost::property_tree::ptree document;
+  std::istringstream text(urdf);
+  try {
+    boost::property_tree::read_xml(text, document);
+  } catch (const boost::property_tree::xml_parser_error &error) {
+    throw std::runtime_error(std::string("the URDF is not readable XML: ") +
+                             error.what());
+  }
+  const auto robot = document.get_child_optional("robot");
+  if (!robot) throw std::runtime_error("the URDF has no <robot>");
+  for (const auto &[tag, link] : *robot) {
+    if (tag != "link") continue;
+    const auto inertial = link.get_child_optional("inertial");
+    if (!inertial) continue;
+    const auto require = [&link = link, &inertial](const std::string &where,
+                                                   int count, bool optional) {
+      const auto written = inertial->get_optional<std::string>(where);
+      if (!written && optional) return;
+      std::istringstream numbers(written ? *written : std::string());
+      numbers.imbue(std::locale::classic());
+      double value = 0.0;
+      int read = 0;
+      while (numbers >> value && std::isfinite(value)) ++read;
+      if (read != count || !numbers.eof())
+        throw std::runtime_error(
+            "link '" + link.get<std::string>("<xmlattr>.name", "") +
+            "' has an <inertial> that cannot be read: '" +
+            (written ? *written : std::string()) + "' where " +
+            std::to_string(count) + " finite number(s) belong");
+    };
+    require("mass.<xmlattr>.value", 1, false);
+    for (const char *element : {"ixx", "ixy", "ixz", "iyy", "iyz", "izz"})
+      require(std::string("inertia.<xmlattr>.") + element, 1, false);
+    require("origin.<xmlattr>.xyz", 3, true);
+    require("origin.<xmlattr>.rpy", 3, true);
+  }
 }
 
 /// The prototype's payload link, spliced into the URDF text verbatim
@@ -159,6 +209,13 @@ Limits Limits::checked(const std::vector<std::string> &joint_names,
       throw std::runtime_error("the limits name joint '" + name +
                                "' more than once");
     const auto axis = static_cast<Eigen::Index>(joint);
+    // First, because NaN is neither positive nor not: a torque compared
+    // with it is never over the limit.
+    if (!std::isfinite(limits.torque(axis)) ||
+        !std::isfinite(limits.velocity(axis)) ||
+        !std::isfinite(limits.dry_friction(axis)))
+      throw std::runtime_error("the limits of joint '" + name +
+                               "' must be finite numbers");
     if (limits.torque(axis) <= 0.0 || limits.velocity(axis) <= 0.0)
       throw std::runtime_error("the limits of joint '" + name +
                                "' must be positive");
@@ -287,12 +344,18 @@ RobotModel::RobotModel(FromXml, const std::string &urdf,
       payload_mass_(payload_mass_kg),
       urdf_path_(urdf_path),
       mesh_directory_(mesh_directory) {
+  // NaN is not negative and not positive either: it would load the arm
+  // with nothing.
+  if (!std::isfinite(payload_mass_kg) || !payload_offset.allFinite())
+    throw std::invalid_argument(
+        "a payload's mass and position have to be finite numbers");
   if (payload_mass_kg < 0.0)
     throw std::invalid_argument("a payload cannot have negative mass");
   // With an override the payload is added as an inertia further down,
   // so the model is always built from the plain URDF in that case; the
   // spliced URDF is the prototype's own route and is kept for when the
   // URDF's tensors are what the caller wants.
+  requireReadableInertias(urdf);
   const bool override_inertia = !inertia_override_path.empty();
   pinocchio::urdf::buildModelFromXML(
       (!override_inertia && payload_mass_kg > 0.0)
@@ -363,6 +426,13 @@ RobotModel::RobotModel(FromXml, const std::string &urdf,
                          payload->inertia_diagonal);
     }
   }
+  // Whatever the inertias came from, by the time they are here.
+  for (int joint = 1; joint < model_->njoints; ++joint)
+    if (!model_->inertias[joint].toDynamicParameters().allFinite() ||
+        !model_->jointPlacements[joint].toHomogeneousMatrix().allFinite())
+      throw std::runtime_error(
+          "the mass, centre of mass, inertia or placement of what joint '" +
+          model_->names[joint] + "' moves is not a finite number");
   data_ = std::make_unique<pinocchio::Data>(*model_);
 }
 
@@ -377,7 +447,13 @@ Eigen::VectorXd RobotModel::inverseDynamics(
   if (q.size() != model_->nq || velocity.size() != model_->nv ||
       acceleration.size() != model_->nv)
     throw std::invalid_argument("inverse dynamics got the wrong dimensions");
-  return pinocchio::rnea(*model_, *data_, q, velocity, acceleration);
+  const Eigen::VectorXd torque =
+      pinocchio::rnea(*model_, *data_, q, velocity, acceleration);
+  // NaN would pass every comparison with a limit there is.
+  if (!torque.allFinite())
+    throw std::invalid_argument(
+        "the torque for this motion is not a finite number");
+  return torque;
 }
 
 }  // namespace tat

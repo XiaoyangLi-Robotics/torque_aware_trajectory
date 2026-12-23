@@ -31,6 +31,13 @@ Eigen::VectorXd toVector(const std::vector<double> &values) {
   return vector;
 }
 
+/// NaN passes every "is it too small" test below, and an infinite
+/// tolerance passes every trajectory.
+void requireFinite(double value, const std::string &name) {
+  if (!std::isfinite(value))
+    throw std::runtime_error(name + " has to be a finite number");
+}
+
 std::string joined(const std::vector<std::string> &names) {
   std::string text;
   for (const auto &name : names) text += (text.empty() ? "" : ", ") + name;
@@ -114,6 +121,14 @@ Certification::Parameters Certification::Parameters::declare(
         "torque_limits_nm and velocity_limits_rad_s are given without "
         "limits_joint_names, so there is no telling whose limits they are: "
         "name the joints, in the order of the numbers, or give limits_yaml");
+  requireFinite(parameters.acceleration_limit_rad_s2,
+                "acceleration_limit_rad_s2");
+  requireFinite(parameters.payload_kg, "payload_kg");
+  for (const double value : offset) requireFinite(value, "payload_offset_m");
+  requireFinite(parameters.sample_period_s, "sample_period_s");
+  requireFinite(parameters.max_waypoint_spacing_rad,
+                "max_waypoint_spacing_rad");
+  requireFinite(parameters.tolerance, "tolerance");
   if (parameters.sample_period_s <= 0.0)
     throw std::runtime_error("sample_period_s must be positive");
   if (parameters.max_waypoint_spacing_rad <= 0.0)
@@ -150,6 +165,12 @@ Certification::Certification(Parameters parameters)
   // The model has matched them to its joints; from here on they are in
   // its order, which is the order everything in this class works in.
   limits_ = arm.limits();
+}
+
+double Certification::payloadOrDefault(double requested) const {
+  if (!std::isfinite(requested))
+    throw std::invalid_argument("a payload has to be a finite mass");
+  return requested < 0.0 ? payload() : requested;
 }
 
 double Certification::payload() const {
@@ -200,6 +221,10 @@ Certification::followPayloadParameter(const rclcpp::Node::SharedPtr &node,
 }
 
 const tat::RobotModel &Certification::modelFor(double payload_kg) const {
+  // Checked here as well as in the model: the key below has no value for
+  // NaN, and could name a model that was built for something else.
+  if (!std::isfinite(payload_kg))
+    throw std::invalid_argument("a payload has to be a finite mass");
   if (payload_kg < 0.0)
     throw std::invalid_argument("a payload cannot have negative mass");
   const long key = std::lround(payload_kg * 1000.0);
@@ -318,9 +343,6 @@ Certification::Executed Certification::asExecuted(
   waypoints.positions = positions;
   waypoints.velocities = velocities;
   waypoints.accelerations = accelerations;
-  for (int row = 0; row + 1 < times.size(); ++row)
-    if (times(row + 1) < times(row))
-      throw std::invalid_argument("the points' times must not go backwards");
 
   Executed executed;
   executed.interpolation = tat::interpolationFor(waypoints);
@@ -339,6 +361,8 @@ double Certification::maxVelocityFraction(
     const Eigen::MatrixXd &velocities) const {
   if (velocities.cols() != limits_.velocity.size())
     throw std::invalid_argument("one velocity per axis is required");
+  if (!velocities.allFinite())
+    throw std::invalid_argument("a velocity is not a finite number");
   double largest = 0.0;
   for (int row = 0; row < velocities.rows(); ++row)
     for (int axis = 0; axis < velocities.cols(); ++axis)
@@ -353,11 +377,7 @@ Certification::Derivatives Certification::differentiate(
   // that -- which is why every answer built on this says so.
   if (times.size() != positions.rows())
     throw std::invalid_argument("one instant per configuration is required");
-  for (int row = 0; row + 1 < times.size(); ++row)
-    if (!(times(row + 1) > times(row)))
-      throw std::invalid_argument(
-          "the instants must increase; two samples at the same time have no "
-          "velocity between them");
+  tat::requireIncreasing(times);
 
   Derivatives derivatives;
   const int samples = static_cast<int>(times.size());

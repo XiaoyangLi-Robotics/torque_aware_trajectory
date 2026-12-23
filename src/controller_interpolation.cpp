@@ -76,6 +76,7 @@ struct Quintic {
 Interpolation requireWaypoints(const SampledTrajectory &w) {
   const auto n = w.times.size();
   if (n < 2) throw std::invalid_argument("a controller needs at least two waypoints");
+  requireIncreasing(w.times);
   if (w.positions.rows() != n)
     throw std::invalid_argument("every waypoint needs a position");
   const auto present = [n](const Eigen::MatrixXd &field, const char *what) {
@@ -127,6 +128,17 @@ std::optional<double> stretchThatWouldFit(const RobotModel &arm,
 
 }  // namespace
 
+void requireIncreasing(const Eigen::VectorXd &times) {
+  if (!times.allFinite())
+    throw std::invalid_argument("a time is not a finite number");
+  for (int row = 0; row + 1 < times.size(); ++row)
+    if (!(times(row + 1) > times(row)))
+      throw std::invalid_argument(
+          "the times must increase from point to point, but point " +
+          std::to_string(row + 2) + " is at " + std::to_string(times(row + 1)) +
+          " s and the one before it at " + std::to_string(times(row)) + " s");
+}
+
 Interpolation interpolationFor(const SampledTrajectory &waypoints) {
   return requireWaypoints(waypoints);
 }
@@ -145,7 +157,6 @@ int velocitySteps(const SampledTrajectory &w, double tolerance) {
   int steps = 0;
   for (int s = 1; s + 1 < w.times.size(); ++s) {
     const double before = w.times(s) - w.times(s - 1), after = w.times(s + 1) - w.times(s);
-    if (!(before > 0.0) || !(after > 0.0)) continue;
     for (int axis = 0; axis < w.positions.cols(); ++axis) {
       const double in = (w.positions(s, axis) - w.positions(s - 1, axis)) / before;
       const double out = (w.positions(s + 1, axis) - w.positions(s, axis)) / after;
@@ -167,7 +178,6 @@ Probes probesFor(const SampledTrajectory &w, const Probing &probing) {
   std::vector<double> inside;
   for (int s = 0; s + 1 < w.times.size(); ++s) {
     const double a = w.times(s), b = w.times(s + 1), T = b - a;
-    if (!(T > 0.0)) continue;  // nothing lies between two equal stamps
     inside.clear();
     if (probing.grid_step > 0.0) {
       for (double k = std::floor(a / probing.grid_step) + 1.0;; k += 1.0) {

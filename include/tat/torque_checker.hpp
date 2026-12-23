@@ -38,6 +38,11 @@ struct TorqueCertificate {
 /// for the arm it was given. This answers it again afterwards, on the
 /// sampled trajectory, for any arm: the same motion certified empty and
 /// at rated load, which is the question a cell integrator actually has.
+///
+/// Each sample is judged by itself. Whether one can follow the other in
+/// the time between them is not looked at; ControllerRecheck and
+/// requireIncreasing are for that. A time, position, velocity,
+/// acceleration or torque that is not a finite number throws.
 class TorqueChecker {
  public:
   explicit TorqueChecker(const RobotModel &model);

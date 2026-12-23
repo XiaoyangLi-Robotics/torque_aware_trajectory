@@ -62,6 +62,21 @@ std::optional<double> scaleThatWouldFit(const Eigen::MatrixXd &torque,
 Certificate TrajectoryCertifier::certify(const Request &request) {
   Certificate certificate;
 
+  // Before anything looks at them. A NaN waypoint is no distance from its
+  // neighbour as far as a comparison can tell, so it would be dropped as
+  // a repeat and the rest certified; a NaN limit is one never exceeded.
+  const TimeParameterizer::Options &options = request.parameterization;
+  if (!request.waypoints.allFinite())
+    throw std::invalid_argument(
+        "the path has a position that is not a finite number");
+  if (!std::isfinite(request.max_waypoint_spacing) ||
+      !std::isfinite(options.sample_period) ||
+      !options.velocity_limits.allFinite() ||
+      (options.acceleration_limits && !options.acceleration_limits->allFinite()))
+    throw std::invalid_argument(
+        "the waypoint spacing, the sample period and the velocity and "
+        "acceleration limits have to be finite numbers");
+
   // The path, prepared the way the parameterization needs it: no
   // repeated waypoints, no segment longer than the spacing, and chord
   // length as the parameter.

@@ -70,6 +70,10 @@ depends on what went in, and the `message` field always says which:
   accelerations with every point, and the quintic through them is
   judged. The move from the arm's state to the first point is not
   judged.
+  The times have to increase from point to point. Two points at one
+  instant are a jump, which `joint_trajectory_controller` refuses too,
+  so such a timing is never certified; a retiming of the path is still
+  returned if one was asked for.
 * **A path with no timing** -- every point at time zero -- has no
   torque, and nothing is judged. Saying so is more useful than
   inventing a timing and reporting on that.
@@ -78,6 +82,11 @@ depends on what went in, and the `message` field always says which:
   With `controller_recheck` on, it is slowed down further until the
   controller's quintic between its samples holds them too, so the
   samples can be further apart than the period.
+
+A request with a NaN or infinite number in it, the payload included, is
+rejected as a whole, and the node does not start on a parameter that is
+one. Every comparison with NaN is false, so it would otherwise count as
+never over a limit.
 
 Three details worth knowing before reading a response:
 

@@ -114,7 +114,8 @@ class Certification {
     int controller_recheck_max_iterations = 8;
 
     /// Declares every parameter above on the node and reads it back.
-    /// Throws if the limits are missing or name no joints.
+    /// Throws if the limits are missing or name no joints, or if any
+    /// number here is not a finite one.
     static Parameters declare(const rclcpp::Node::SharedPtr &node,
                               const std::string &prefix);
   };
@@ -179,7 +180,9 @@ class Certification {
                             const Scaling &scaling = Scaling()) const;
 
   /// Judge a trajectory on the timing it came with. Needs velocities
-  /// and accelerations: torque is a function of all three.
+  /// and accelerations: torque is a function of all three. Point by
+  /// point: whether the times advance is tat::requireIncreasing's
+  /// question, and asExecuted asks it.
   tat::TorqueCertificate asGiven(const Eigen::VectorXd &times,
                                  const Eigen::MatrixXd &positions,
                                  const Eigen::MatrixXd &velocities,
@@ -194,7 +197,8 @@ class Certification {
   /// 0.1 ms. An empty `velocities` or `accelerations` means the points
   /// did not carry that field; nothing is differentiated, because the
   /// controller does not differentiate either. Throws for accelerations
-  /// without velocities, which the controller does not interpolate.
+  /// without velocities, which the controller does not interpolate, and
+  /// for times that do not increase from point to point.
   ///
   /// Not judged: the stretch from wherever the arm is to the first
   /// point, when the first point is not at time zero.
@@ -241,9 +245,10 @@ class Certification {
   static Derivatives differentiate(const Eigen::VectorXd &times,
                                    const Eigen::MatrixXd &positions);
 
-  double payloadOrDefault(double requested) const {
-    return requested < 0.0 ? payload() : requested;
-  }
+  /// Negative asks for the payload in force. Throws for a payload that
+  /// is not a finite number, which is neither a mass nor a request for
+  /// the default.
+  double payloadOrDefault(double requested) const;
 
  private:
   Parameters parameters_;

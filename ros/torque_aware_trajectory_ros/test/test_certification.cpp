@@ -429,6 +429,85 @@ TEST(Payload, RefusesAMassThatIsNotOneAndKeepsTheOldValue) {
   }
 }
 
+namespace {
+const std::vector<double> kNotNumbers = {
+    std::numeric_limits<double>::quiet_NaN(),
+    std::numeric_limits<double>::infinity(),
+    -std::numeric_limits<double>::infinity()};
+}  // namespace
+
+/// A request's payload does not go through setPayload. NaN is not less
+/// than zero, so it was taken as a mass, and not greater than zero
+/// either, so the model was built with none: certified empty.
+TEST(NotANumber, IsNotARequestsPayload) {
+  auto parameters = realLimits();
+  parameters.emplace_back("payload_kg", 2.0);
+  const Certification certification = certificationWith(parameters);
+  for (const double bad : kNotNumbers) {
+    EXPECT_THROW(certification.payloadOrDefault(bad), std::invalid_argument)
+        << bad;
+    EXPECT_THROW(certification.modelFor(bad), std::invalid_argument) << bad;
+  }
+}
+
+/// An infinite tolerance passes everything; the others switch off or
+/// distort what they configure.
+TEST(NotANumber, IsNotAParameter) {
+  for (const std::string name :
+       {"tolerance", "acceleration_limit_rad_s2", "sample_period_s",
+        "max_waypoint_spacing_rad", "payload_kg"})
+    for (const double bad : kNotNumbers) {
+      auto parameters = realLimits();
+      parameters.emplace_back(name, bad);
+      EXPECT_ANY_THROW(certificationWith(parameters)) << name << " " << bad;
+    }
+  for (const std::string name :
+       {"torque_limits_nm", "velocity_limits_rad_s"})
+    for (const double bad : kNotNumbers) {
+      auto parameters = realLimits();
+      parameters.emplace_back(name, std::vector<double>{1, bad, 1, 1, 1, 1, 1});
+      EXPECT_ANY_THROW(certificationWith(parameters)) << name << " " << bad;
+    }
+  for (const double bad : kNotNumbers) {
+    auto parameters = realLimits();
+    parameters.emplace_back("payload_offset_m",
+                            std::vector<double>{0.0, bad, 0.05});
+    EXPECT_ANY_THROW(certificationWith(parameters)) << "offset " << bad;
+  }
+}
+
+TEST(NotANumber, IsNotAMotion) {
+  const Certification certification = certificationWith(realLimits());
+  Eigen::VectorXd times(3);
+  times << 0.0, 1.0, 2.0;
+  const Eigen::MatrixXd still = Eigen::MatrixXd::Zero(3, 7);
+  for (const double bad : kNotNumbers) {
+    Eigen::MatrixXd spoiled = still;
+    spoiled(1, 3) = bad;
+    EXPECT_ANY_THROW(certification.maxVelocityFraction(spoiled)) << bad;
+    EXPECT_ANY_THROW(certification.asGiven(times, spoiled, still, still, 0.0));
+    EXPECT_ANY_THROW(certification.asGiven(times, still, spoiled, still, 0.0));
+    EXPECT_ANY_THROW(certification.asGiven(times, still, still, spoiled, 0.0));
+    EXPECT_ANY_THROW(
+        certification.asExecuted(times, spoiled, still, still, 0.0));
+    Eigen::MatrixXd path = still;
+    path.col(0) << 0.0, 0.2, 0.4;
+    path(1, 3) = bad;
+    EXPECT_ANY_THROW(certification.fromPath(path, 0.0)) << bad;
+  }
+}
+
+TEST(AsExecuted, RefusesTimesThatDoNotAdvance) {
+  const Certification certification = certificationWith(realLimits());
+  Eigen::VectorXd times(4);
+  Eigen::MatrixXd positions = Eigen::MatrixXd::Zero(4, 7);
+  positions.bottomRows(2).col(0).setConstant(1.0);
+  const Eigen::MatrixXd still = Eigen::MatrixXd::Zero(4, 7);
+  times << 0.0, 1.0, 1.0, 2.0;  // one radian in no time
+  EXPECT_THROW(certification.asExecuted(times, positions, still, still, 0.0),
+               std::invalid_argument);
+}
+
 TEST(Payload, ARequestsOwnPayloadOverridesTheCurrentDefault) {
   auto parameters = realLimits();
   parameters.emplace_back("payload_kg", 2.0);

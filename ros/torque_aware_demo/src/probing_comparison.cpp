@@ -290,8 +290,9 @@ int main(int argc, char **argv) {
           same.segments.resize(static_cast<int>(probes.size()));
           for (std::size_t k = 0; k < probes.size(); ++k)
             same.segments(static_cast<int>(k)) = probes[k].segment;
-          // probesFor here skips zero-length segments, the library does
-          // too; on linspace stamps there are none, so indices agree.
+          // probesFor here skips zero-length segments, the library
+          // refuses them; on linspace stamps there are none, so indices
+          // agree.
           const Samples by_library = fromLibrary(tat::controllerMotion(base, same));
           const double acceleration_gap =
               (by_library.accelerations - by_controller.accelerations).cwiseAbs().maxCoeff();

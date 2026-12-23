@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <utility>
 #include <sstream>
@@ -219,6 +220,30 @@ TEST(Adapter, RefusesToTimeAnythingWhenItsLimitsAreThePlaceholder) {
   // through as if it had checked.
   EXPECT_EQ(response.error_code.val,
             moveit_msgs::msg::MoveItErrorCodes::FAILURE);
+}
+
+/// A waypoint that is not a number was dropped as a repeat of the one
+/// before it, and the rest of the plan came back timed and successful.
+TEST(Adapter, RefusesAPlanWithAWaypointThatIsNotANumber) {
+  Loader loader;
+  auto adapter = loader.load();
+  adapter->initialize(configuredNode(0.0), "");
+  for (const double bad : {std::numeric_limits<double>::quiet_NaN(),
+                           std::numeric_limits<double>::infinity()}) {
+    planning_interface::MotionPlanRequest request;
+    request.group_name = "manipulator";
+    planning_interface::MotionPlanResponse response;
+    response.trajectory = plannedPath(robotModel());
+    response.trajectory->getWayPointPtr(1)->setJointGroupPositions(
+        "manipulator",
+        std::vector<double>{0.4, bad, 0.0, -1.0, 0.0, 0.8, 0.0});
+    response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+    adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+    EXPECT_EQ(response.error_code.val,
+              moveit_msgs::msg::MoveItErrorCodes::FAILURE)
+        << bad;
+    EXPECT_EQ(response.trajectory->getWayPointCount(), 3u);
+  }
 }
 
 /// The plugin's half of the rule that limits belong to named joints:

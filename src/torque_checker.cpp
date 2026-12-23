@@ -3,8 +3,23 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 
 namespace tat {
+namespace {
+
+/// Every comparison with NaN is false, "over the limit" included, so a
+/// sample that is not a number has to be refused before it is judged.
+void requireFinite(const Eigen::MatrixXd &values, const char *what) {
+  if (values.allFinite()) return;
+  for (int row = 0; row < values.rows(); ++row)
+    if (!values.row(row).allFinite())
+      throw std::invalid_argument(std::string("sample ") +
+                                  std::to_string(row + 1) + " has a " + what +
+                                  " that is not a finite number");
+}
+
+}  // namespace
 
 TorqueChecker::TorqueChecker(const RobotModel &model) : model_(model) {}
 
@@ -27,10 +42,14 @@ TorqueCertificate TorqueChecker::check(
   if (positions.cols() != dof || velocities.cols() != dof ||
       accelerations.cols() != dof)
     throw std::invalid_argument("every sample needs one entry per joint");
+  requireFinite(times, "time");
+  requireFinite(positions, "position");
+  requireFinite(velocities, "velocity");
+  requireFinite(accelerations, "acceleration");
   const Eigen::VectorXd &limits = model_.limits().torque;
-  if ((limits.array() <= 0.0).any())
+  if (!limits.allFinite() || (limits.array() <= 0.0).any())
     throw std::invalid_argument(
-        "every torque limit must be strictly positive; a zero or negative "
+        "every torque limit must be finite and strictly positive; any other "
         "one turns utilization into nonsense rather than a check");
 
   TorqueCertificate certificate;

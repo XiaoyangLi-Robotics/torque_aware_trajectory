@@ -8,6 +8,7 @@
 // axis 1 is a different engineering situation from one that uses 55% of
 // everything.
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
@@ -55,6 +56,26 @@ Eigen::MatrixXd column(
       values(static_cast<int>(row), static_cast<int>(axis)) =
           field(points[row])[axis];
   return values;
+}
+
+/// Refuse a message with a number in it that is not one, wherever it is:
+/// column() leaves out a field that only some points carry, and with it
+/// whatever that field holds.
+void requireFinite(
+    const std::vector<trajectory_msgs::msg::JointTrajectoryPoint> &points) {
+  for (std::size_t row = 0; row < points.size(); ++row) {
+    const auto check = [row](const std::vector<double> &values,
+                             const char *what) {
+      for (const double value : values)
+        if (!std::isfinite(value))
+          throw std::invalid_argument("point " + std::to_string(row + 1) +
+                                      " has a " + what +
+                                      " that is not a finite number");
+    };
+    check(points[row].positions, "position");
+    check(points[row].velocities, "velocity");
+    check(points[row].accelerations, "acceleration");
+  }
 }
 
 const std::vector<double> &positionsOf(
@@ -120,6 +141,7 @@ class CertifyTrajectoryNode {
     if (points.size() < 2)
       throw std::invalid_argument(
           "a trajectory needs at least two points; one point is a pose");
+    requireFinite(points);
     const std::size_t width = request.trajectory.joint_names.size();
     const Eigen::MatrixXd given_positions =
         column(points, &positionsOf, width);
@@ -138,11 +160,16 @@ class CertifyTrajectoryNode {
     Eigen::VectorXd times(static_cast<int>(points.size()));
     for (std::size_t row = 0; row < points.size(); ++row)
       times(static_cast<int>(row)) = toSeconds(points[row].time_from_start);
-    response.had_timing = times(times.size() - 1) > 0.0;
+    // Only a trajectory with every time at zero is a path. Going by the
+    // last time alone let one that runs backwards to zero pass for one.
+    response.had_timing = (times.array() != 0.0).any();
 
     std::string message;
     if (response.had_timing) {
       try {
+        // Before the points are judged one by one, which cannot see it:
+        // two poses at one instant look like an arm at rest.
+        tat::requireIncreasing(times);
         // A point may carry velocities and accelerations or may not;
         // column() gives back nothing unless every point carries the
         // field in full, because trusting half of one is worse than

@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -204,6 +205,99 @@ TEST(Service, DoesNotStartForAnArmItsLimitsAreNotFor) {
   EXPECT_TRUE(service.failed()) << "it must say so with its exit code";
   EXPECT_NE(service.log().find("other_arm_joint_1"), std::string::npos)
       << service.log();
+}
+
+namespace {
+constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+constexpr double kInf = std::numeric_limits<double>::infinity();
+}  // namespace
+
+/// Whatever is not a number is refused in the answer, with nothing
+/// judged and nothing retimed from it.
+TEST(Service, RefusesWhatIsNotANumber) {
+  Service service(kukaUrdf(), limitsFile(kukaLimits()));
+  ASSERT_TRUE(service.ready()) << service.log();
+  const auto refused = [&service](const CertifyTrajectory::Request &request,
+                                  const std::string &what) {
+    const auto response = service.ask(request);
+    EXPECT_FALSE(response.certified) << what << ": " << response.message;
+    EXPECT_FALSE(response.retimed_available) << what;
+    EXPECT_EQ(response.message.rfind("rejected: ", 0), 0u)
+        << what << ": " << response.message;
+  };
+  for (const bool retime : {false, true}) {
+    for (const double bad : {kNan, kInf, -kInf}) {
+      const std::string value = std::to_string(bad);
+      auto request = slowMove("lbr_iiwa_joint_");
+      request.retime = retime;
+      request.payload_kg = bad;
+      refused(request, "payload " + value);
+      for (int field = 0; field < 3; ++field) {
+        request = slowMove("lbr_iiwa_joint_");
+        request.retime = retime;
+        auto &point = request.trajectory.points[1];
+        (field == 0 ? point.positions
+                    : field == 1 ? point.velocities : point.accelerations)[2] =
+            bad;
+        refused(request, "field " + std::to_string(field) + " " + value);
+      }
+    }
+    // A field only some points carry is not used, but NaN in it still
+    // says the message is broken.
+    auto request = slowMove("lbr_iiwa_joint_");
+    request.retime = retime;
+    request.trajectory.points[0].velocities.clear();
+    request.trajectory.points[1].velocities[0] = kNan;
+    refused(request, "velocity on some points only");
+  }
+}
+
+/// With and without the controller's interpolation: at the points alone
+/// two poses at one instant look like an arm standing still.
+TEST(Service, RefusesTimesThatDoNotAdvance) {
+  for (const std::string recheck : {"true", "false"}) {
+    Service service(kukaUrdf(), limitsFile(kukaLimits()) +
+                                    "    controller_recheck: " + recheck +
+                                    "\n");
+    ASSERT_TRUE(service.ready()) << service.log();
+    const std::vector<std::vector<int>> bad = {
+        {0, 1, 1}, {0, 0, 1}, {0, 2, 1}, {0, 1, 0}, {1, 1, 1}};
+    for (const auto &seconds : bad) {
+      for (const bool retime : {false, true}) {
+        auto request = slowMove("lbr_iiwa_joint_");
+        request.retime = retime;
+        for (int point = 0; point < 3; ++point) {
+          request.trajectory.points[point].time_from_start.sec =
+              seconds[point];
+          request.trajectory.points[point].positions[0] = 1.0 * point;
+        }
+        const auto response = service.ask(request);
+        const std::string what =
+            "controller_recheck " + recheck + ", times " +
+            std::to_string(seconds[0]) + " " + std::to_string(seconds[1]) +
+            " " + std::to_string(seconds[2]) + ": " + response.message;
+        EXPECT_FALSE(response.certified) << what;
+        EXPECT_FALSE(response.certified_as_given) << what;
+        EXPECT_TRUE(response.had_timing) << what;
+      }
+    }
+  }
+}
+
+/// A path is still a path: every time zero means there is no timing, and
+/// nothing about that changed.
+TEST(Service, StillRetimesAPathWithoutTiming) {
+  Service service(kukaUrdf(), limitsFile(kukaLimits()));
+  ASSERT_TRUE(service.ready()) << service.log();
+  auto request = slowMove("lbr_iiwa_joint_");
+  request.retime = true;
+  for (auto &point : request.trajectory.points) point.time_from_start.sec = 0;
+  const auto response = service.ask(request);
+  EXPECT_FALSE(response.had_timing);
+  EXPECT_FALSE(response.certified_as_given);
+  EXPECT_TRUE(response.retimed_available) << response.message;
+  EXPECT_TRUE(response.certified_retimed) << response.message;
+  EXPECT_TRUE(response.certified) << response.message;
 }
 
 int main(int argc, char **argv) {

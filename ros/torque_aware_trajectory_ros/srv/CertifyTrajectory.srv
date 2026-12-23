@@ -6,7 +6,9 @@
 
 # The path, and its timing if it has any. Joints are matched by name, so
 # joint_names must name every movable joint of the arm and no other; the
-# order is yours to choose.
+# order is yours to choose. If any time_from_start is not zero, each must
+# be later than the one before, or the timing is not certified. A NaN or
+# infinite number anywhere in the request is refused.
 trajectory_msgs/JointTrajectory trajectory
 
 # The mass at the end effector, in kg. Negative means "whatever this

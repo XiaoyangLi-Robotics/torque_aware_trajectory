@@ -35,6 +35,12 @@ namespace tat {
 /// what the waypoints carry. An empty matrix means a field is absent.
 enum class Interpolation { kLinear, kCubic, kQuintic };
 
+/// Throws unless every time is a finite number later than the one
+/// before. Two waypoints at one instant are a jump, not a motion, and
+/// joint_trajectory_controller refuses such a trajectory too. Everything
+/// below that takes waypoints holds them to this.
+void requireIncreasing(const Eigen::VectorXd &times);
+
 /// Throws when the waypoints carry accelerations without velocities,
 /// which the controller does not interpolate, or a field for some
 /// waypoints and not others.
