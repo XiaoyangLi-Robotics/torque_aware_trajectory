@@ -62,6 +62,10 @@ Certification::Parameters Certification::Parameters::declare(
       parameterOr<std::string>(node, scope + "limits_yaml", "");
   parameters.inertia_yaml =
       parameterOr<std::string>(node, scope + "inertia_yaml", "");
+  parameters.limits_joint_names = parameterOr<std::vector<std::string>>(
+      node, scope + "limits_joint_names", {});
+  parameters.limits_source =
+      parameterOr<std::string>(node, scope + "limits_source", "");
   parameters.torque_limits_nm = toVector(parameterOr<std::vector<double>>(
       node, scope + "torque_limits_nm", {}));
   parameters.velocity_limits_rad_s = toVector(parameterOr<std::vector<double>>(
@@ -92,10 +96,16 @@ Certification::Parameters Certification::Parameters::declare(
       (parameters.torque_limits_nm.size() == 0 ||
        parameters.velocity_limits_rad_s.size() == 0))
     throw std::runtime_error(
-        "no limits: give either limits_yaml, or both torque_limits_nm and "
-        "velocity_limits_rad_s. The URDF's own effort limits are not used "
-        "-- on the bundled arm they are a 300 Nm placeholder on every "
-        "axis, which would certify almost anything.");
+        "no limits: give either limits_yaml, or limits_joint_names, "
+        "limits_source, torque_limits_nm and velocity_limits_rad_s. The "
+        "URDF's own effort limits are not used -- on the bundled arm they "
+        "are a 300 Nm placeholder on every axis, which would certify "
+        "almost anything.");
+  if (parameters.limits_yaml.empty() && parameters.limits_joint_names.empty())
+    throw std::runtime_error(
+        "torque_limits_nm and velocity_limits_rad_s are given without "
+        "limits_joint_names, so there is no telling whose limits they are: "
+        "name the joints, in the order of the numbers, or give limits_yaml");
   if (parameters.sample_period_s <= 0.0)
     throw std::runtime_error("sample_period_s must be positive");
   if (parameters.max_waypoint_spacing_rad <= 0.0)
@@ -121,11 +131,17 @@ Certification::Parameters Certification::Parameters::declare(
 Certification::Certification(Parameters parameters)
     : parameters_(std::move(parameters)),
       limits_(parameters_.limits_yaml.empty()
-                  ? tat::Limits::checked(parameters_.velocity_limits_rad_s,
-                                         parameters_.torque_limits_nm)
+                  ? tat::Limits::checked(parameters_.limits_joint_names,
+                                         parameters_.velocity_limits_rad_s,
+                                         parameters_.torque_limits_nm,
+                                         parameters_.limits_source)
                   : tat::Limits::fromYaml(parameters_.limits_yaml)) {
   setPayload(parameters_.payload_kg);
-  joint_names_ = modelFor(payload_kg_).jointNames();
+  const tat::RobotModel &arm = modelFor(payload_kg_);
+  joint_names_ = arm.jointNames();
+  // The model has matched them to its joints; from here on they are in
+  // its order, which is the order everything in this class works in.
+  limits_ = arm.limits();
 }
 
 double Certification::payload() const {
@@ -197,6 +213,19 @@ Eigen::MatrixXd Certification::reorder(const std::vector<std::string> &names,
         "one column per named joint is required, got " +
         std::to_string(values.cols()) + " columns for " +
         std::to_string(names.size()) + " names");
+  for (std::size_t given = 0; given < names.size(); ++given) {
+    if (std::find(joint_names_.begin(), joint_names_.end(), names[given]) ==
+        joint_names_.end())
+      throw std::invalid_argument(
+          "the arm has no joint " + names[given] + "; its joints are " +
+          joined(joint_names_) +
+          ". Leaving it out would judge a different motion from the one "
+          "given.");
+    if (std::find(names.begin(), names.begin() + static_cast<long>(given),
+                  names[given]) != names.begin() + static_cast<long>(given))
+      throw std::invalid_argument("the joint " + names[given] +
+                                  " is given twice");
+  }
   Eigen::MatrixXd reordered(values.rows(),
                             static_cast<int>(joint_names_.size()));
   for (std::size_t axis = 0; axis < joint_names_.size(); ++axis) {

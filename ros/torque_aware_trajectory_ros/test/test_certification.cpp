@@ -9,6 +9,7 @@
 // robot that does not exist, with no error anywhere.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <limits>
@@ -49,6 +50,13 @@ rclcpp::Node::SharedPtr nodeWith(std::vector<rclcpp::Parameter> overrides,
 
 std::vector<rclcpp::Parameter> realLimits() {
   return {
+      rclcpp::Parameter("limits_joint_names",
+                        std::vector<std::string>{
+                            "lbr_iiwa_joint_1", "lbr_iiwa_joint_2",
+                            "lbr_iiwa_joint_3", "lbr_iiwa_joint_4",
+                            "lbr_iiwa_joint_5", "lbr_iiwa_joint_6",
+                            "lbr_iiwa_joint_7"}),
+      rclcpp::Parameter("limits_source", "config/kuka_iiwa_limits.yaml"),
       rclcpp::Parameter("torque_limits_nm",
                         std::vector<double>{176.0, 176.0, 110.0, 110.0, 110.0,
                                             40.0, 40.0}),
@@ -77,13 +85,99 @@ TEST(Parameters, TakesTheJointsFromTheModelAndNotFromAList) {
 
 TEST(Parameters, RefusesTheUrdfPlaceholder) {
   auto overrides = realLimits();
-  overrides[0] = rclcpp::Parameter(
+  overrides.emplace_back(
       "torque_limits_nm",
       std::vector<double>{300.0, 300.0, 300.0, 300.0, 300.0, 300.0, 300.0});
   // The URDF really does say 300 Nm on every axis, so this is the
   // mistake a user is most likely to make: copying the limits out of
   // the model that is right there.
   EXPECT_THROW(certificationWith(overrides), std::runtime_error);
+}
+
+/// The same arm under other joint names: a robot nobody has given limits
+/// for. Its seven axes are not a reason to hold it to KUKA's numbers.
+std::string otherArm() {
+  std::string text = readUrdf();
+  const std::string from = "lbr_iiwa_joint_", to = "other_arm_joint_";
+  for (auto at = text.find(from); at != std::string::npos;
+       at = text.find(from, at + to.size()))
+    text.replace(at, from.size(), to);
+  return text;
+}
+
+TEST(Limits, OfOneArmAreRefusedByAnother) {
+  auto inline_limits = realLimits();
+  inline_limits.emplace_back("robot_description", otherArm());
+  const std::vector<rclcpp::Parameter> from_file = {
+      rclcpp::Parameter("robot_description", otherArm()),
+      rclcpp::Parameter("limits_yaml",
+                        modelDirectory() + "/config/kuka_iiwa_limits.yaml")};
+  for (const auto &parameters : {inline_limits, from_file}) {
+    auto node = nodeWith(parameters, /*with_description=*/false);
+    try {
+      const Certification certification(
+          Certification::Parameters::declare(node, ""));
+      ADD_FAILURE() << "KUKA's limits were accepted for another arm";
+    } catch (const std::exception &error) {
+      EXPECT_NE(std::string(error.what()).find("other_arm_joint_1"),
+                std::string::npos)
+          << error.what();
+    }
+  }
+}
+
+/// The speed check and the retiming use the velocity limits outside the
+/// model, so matching names inside the model alone is not enough.
+TEST(Limits, FollowTheirJointWhateverTheOrder) {
+  auto shuffled = realLimits();
+  for (rclcpp::Parameter &parameter : shuffled) {
+    if (parameter.get_type() == rclcpp::PARAMETER_STRING_ARRAY) {
+      auto names = parameter.as_string_array();
+      std::reverse(names.begin(), names.end());
+      parameter = rclcpp::Parameter(parameter.get_name(), names);
+    } else if (parameter.get_type() == rclcpp::PARAMETER_DOUBLE_ARRAY) {
+      auto values = parameter.as_double_array();
+      std::reverse(values.begin(), values.end());
+      parameter = rclcpp::Parameter(parameter.get_name(), values);
+    }
+  }
+  const Certification straight = certificationWith(realLimits());
+  const Certification reversed = certificationWith(shuffled);
+  EXPECT_EQ(reversed.limits().torque, straight.limits().torque);
+  EXPECT_EQ(reversed.limits().velocity, straight.limits().velocity);
+
+  Eigen::MatrixXd velocities = Eigen::MatrixXd::Zero(1, 7);
+  velocities(0, 0) = 3.0;  // over joint 1's 1.71 rad/s, under joint 7's 3.14
+  EXPECT_NEAR(reversed.maxVelocityFraction(velocities), 3.0 / 1.71, 1e-12);
+
+  Eigen::MatrixXd path(2, 7);
+  path.row(0) << 0.0, 0.3, 0.0, -1.2, 0.0, 1.0, 0.0;
+  path.row(1) << 0.9, 0.9, 0.2, -0.6, 0.1, 0.5, 0.3;
+  EXPECT_EQ(reversed.fromPath(path, 0.0).trajectory.duration,
+            straight.fromPath(path, 0.0).trajectory.duration);
+}
+
+TEST(Limits, WithoutJointNamesAreRefused) {
+  auto parameters = realLimits();
+  parameters.erase(
+      std::remove_if(parameters.begin(), parameters.end(),
+                     [](const rclcpp::Parameter &parameter) {
+                       return parameter.get_name() == "limits_joint_names";
+                     }),
+      parameters.end());
+  EXPECT_THROW(certificationWith(parameters), std::runtime_error);
+}
+
+TEST(JointOrder, RefusesAJointTheArmDoesNotHaveOnTopOfItsOwn) {
+  const Certification certification = certificationWith(realLimits());
+  std::vector<std::string> names = certification.jointNames();
+  names.push_back("gripper_joint");
+  EXPECT_THROW(certification.reorder(names, Eigen::MatrixXd::Zero(2, 8)),
+               std::invalid_argument);
+  names.back() = names.front();
+  EXPECT_THROW(certification.reorder(names, Eigen::MatrixXd::Zero(2, 8)),
+               std::invalid_argument)
+      << "the same joint twice has two positions, and one was picked";
 }
 
 TEST(Parameters, RefusesToStartWithNoLimitsAtAll) {

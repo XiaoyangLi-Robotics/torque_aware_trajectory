@@ -44,13 +44,26 @@ std::string urdfText() {
   return read(std::string(TAT_MODEL_DIR) + "/models/kuka_iiwa/model.urdf");
 }
 
-moveit::core::RobotModelPtr robotModel() {
+/// The same text about an arm whose joints have other names: a robot
+/// nobody has given limits for.
+std::string renamed(std::string text) {
+  const std::string from = "lbr_iiwa_joint_", to = "other_arm_joint_";
+  for (auto at = text.find(from); at != std::string::npos;
+       at = text.find(from, at + to.size()))
+    text.replace(at, from.size(), to);
+  return text;
+}
+
+moveit::core::RobotModelPtr robotModel(bool other_arm = false) {
+  const auto named = [other_arm](const std::string &text) {
+    return other_arm ? renamed(text) : text;
+  };
   const urdf::ModelInterfaceSharedPtr urdf =
-      urdf::parseURDF(urdfText());
+      urdf::parseURDF(named(urdfText()));
   if (!urdf) throw std::runtime_error("the URDF did not parse");
   auto srdf = std::make_shared<srdf::Model>();
-  if (!srdf->initString(*urdf, read(std::string(TAT_PACKAGE_DIR) +
-                                    "/config/kuka_iiwa.srdf")))
+  if (!srdf->initString(*urdf, named(read(std::string(TAT_PACKAGE_DIR) +
+                                          "/config/kuka_iiwa.srdf"))))
     throw std::runtime_error("the SRDF did not parse");
   return std::make_shared<moveit::core::RobotModel>(urdf, srdf);
 }
@@ -76,14 +89,23 @@ std::shared_ptr<robot_trajectory::RobotTrajectory> plannedPath(
 }
 
 rclcpp::Node::SharedPtr configuredNode(double payload_kg,
-                                       bool placeholder_limits = false) {
+                                       bool placeholder_limits = false,
+                                       const std::string &description =
+                                           urdfText()) {
   const std::vector<double> torque =
       placeholder_limits
           ? std::vector<double>{300.0, 300.0, 300.0, 300.0, 300.0, 300.0, 300.0}
           : std::vector<double>{176.0, 176.0, 110.0, 110.0, 110.0, 40.0, 40.0};
   rclcpp::NodeOptions options;
   options.parameter_overrides({
-      rclcpp::Parameter("robot_description", urdfText()),
+      rclcpp::Parameter("robot_description", description),
+      rclcpp::Parameter("limits_joint_names",
+                        std::vector<std::string>{
+                            "lbr_iiwa_joint_1", "lbr_iiwa_joint_2",
+                            "lbr_iiwa_joint_3", "lbr_iiwa_joint_4",
+                            "lbr_iiwa_joint_5", "lbr_iiwa_joint_6",
+                            "lbr_iiwa_joint_7"}),
+      rclcpp::Parameter("limits_source", "config/kuka_iiwa_limits.yaml"),
       rclcpp::Parameter("torque_limits_nm", torque),
       rclcpp::Parameter("velocity_limits_rad_s",
                         std::vector<double>{1.71, 1.71, 1.75, 2.27, 2.44, 3.14,
@@ -197,6 +219,28 @@ TEST(Adapter, RefusesToTimeAnythingWhenItsLimitsAreThePlaceholder) {
   // through as if it had checked.
   EXPECT_EQ(response.error_code.val,
             moveit_msgs::msg::MoveItErrorCodes::FAILURE);
+}
+
+/// The plugin's half of the rule that limits belong to named joints:
+/// a plan for an arm it was given no limits for is refused, not timed
+/// against somebody else's.
+TEST(Adapter, RefusesToTimeAnArmItsLimitsAreNotFor) {
+  Loader loader;
+  auto adapter = loader.load();
+  adapter->initialize(configuredNode(0.0, false, renamed(urdfText())), "");
+
+  planning_interface::MotionPlanRequest request;
+  request.group_name = "manipulator";
+  planning_interface::MotionPlanResponse response;
+  response.trajectory = plannedPath(robotModel(/*other_arm=*/true));
+  response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+  adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+
+  EXPECT_EQ(response.error_code.val,
+            moveit_msgs::msg::MoveItErrorCodes::FAILURE)
+      << "KUKA's limits timed another arm's plan";
+  EXPECT_EQ(response.trajectory->getWayPointCount(), 3u)
+      << "a refused plan must be left as it was";
 }
 
 TEST(Adapter, LeavesAFailedPlanAlone) {

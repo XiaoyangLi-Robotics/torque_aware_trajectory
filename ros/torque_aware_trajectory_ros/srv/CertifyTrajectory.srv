@@ -5,8 +5,8 @@
 # judged depends on what it carries: see `certified_as_given` below.
 
 # The path, and its timing if it has any. Joints are matched by name, so
-# joint_names must name every movable joint of the arm; the order is
-# yours to choose.
+# joint_names must name every movable joint of the arm and no other; the
+# order is yours to choose.
 trajectory_msgs/JointTrajectory trajectory
 
 # The mass at the end effector, in kg. Negative means "whatever this

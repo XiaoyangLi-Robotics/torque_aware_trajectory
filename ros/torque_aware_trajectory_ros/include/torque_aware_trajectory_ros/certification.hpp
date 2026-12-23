@@ -53,14 +53,21 @@ class Certification {
     /// description is a parameter, often assembled by xacro at launch,
     /// and there may be no file to open.
     std::string robot_description;
-    /// Optional. Reads the limits from the library's own YAML format
-    /// instead of from torque_limits_nm and velocity_limits_rad_s.
+    /// The limits, as a file in the library's own format; see
+    /// config/kuka_iiwa_limits.yaml. When given, the four parameters
+    /// below are not read.
     std::string limits_yaml;
+    /// Or the limits stated as parameters: the joints, where the numbers
+    /// were published, and one number per joint in the order of the
+    /// names. All four or none. The names are what ties a number to an
+    /// axis; without them seven numbers fit any seven-axis arm.
+    std::vector<std::string> limits_joint_names;
+    std::string limits_source;
+    Eigen::VectorXd torque_limits_nm;
+    Eigen::VectorXd velocity_limits_rad_s;
     /// Optional. Per-link rigid-body parameters to use in place of the
     /// URDF's; see config/kuka_iiwa_pybullet_inertia.yaml.
     std::string inertia_yaml;
-    Eigen::VectorXd torque_limits_nm;
-    Eigen::VectorXd velocity_limits_rad_s;
     /// A single acceleration limit for every axis. Not optional in the
     /// sense that TOPP-RA needs some bound on acceleration to be
     /// well-posed near a stop, but zero means "do not constrain it".
@@ -107,17 +114,22 @@ class Certification {
     int controller_recheck_max_iterations = 8;
 
     /// Declares every parameter above on the node and reads it back.
-    /// Throws if the limits are missing or are the URDF's placeholder.
+    /// Throws if the limits are missing or name no joints.
     static Parameters declare(const rclcpp::Node::SharedPtr &node,
                               const std::string &prefix);
   };
 
+  /// Throws unless the limits name exactly the arm's movable joints:
+  /// limits are matched by name, and there is nothing to fall back to.
   explicit Certification(Parameters parameters);
 
   const Parameters &parameters() const { return parameters_; }
 
   /// The joints, in the order the model wants a configuration in.
   const std::vector<std::string> &jointNames() const { return joint_names_; }
+
+  /// The limits in force, in that same order.
+  const tat::Limits &limits() const { return limits_; }
 
   /// The model carrying this payload. Built once per payload and kept:
   /// a payload changes the inertia of the last link, so it changes the
@@ -148,7 +160,9 @@ class Certification {
 
   /// Reorder columns of `values`, whose columns are named by
   /// `names`, into the model's own joint order. Throws if a joint the
-  /// model needs is not named. This is not a formality: MoveIt's group
+  /// model needs is not named, if one is named twice, or if one is named
+  /// that the model does not have: its motion would be left out of the
+  /// answer without a word. This is not a formality: MoveIt's group
   /// order, a message's order and the URDF's order are three different
   /// things, and silently mixing them would produce torques for a robot
   /// that does not exist.

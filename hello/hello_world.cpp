@@ -50,17 +50,22 @@ void heading(const std::string& text) {
   std::cout << "\n== " << text << "\n";
 }
 
+/// One number per joint of the model, in the model's order, looked up by
+/// joint name. tat::Limits does this for the library; this program uses
+/// nothing of it on purpose.
 std::vector<double> readLimits(const YAML::Node& config, const std::string& key,
-                               Eigen::Index expected) {
-  const YAML::Node node = config["robot"][key];
-  if (!node) {
-    throw std::runtime_error("the limits file has no robot:" + key);
-  }
-  const auto values = node.as<std::vector<double>>();
-  if (static_cast<Eigen::Index>(values.size()) != expected) {
-    throw std::runtime_error(key + " has " + std::to_string(values.size()) +
-                             " entries, the model has " +
-                             std::to_string(expected) + " joints");
+                               const pinocchio::Model& model) {
+  std::vector<double> values;
+  for (int joint = 1; joint < model.njoints; ++joint) {
+    for (const YAML::Node& entry : config["robot"]["joints"]) {
+      if (entry["name"].as<std::string>() == model.names[joint]) {
+        values.push_back(entry[key].as<double>());
+      }
+    }
+    if (values.size() != static_cast<std::size_t>(joint)) {
+      throw std::runtime_error("the limits file needs one entry for joint " +
+                               model.names[joint]);
+    }
   }
   return values;
 }
@@ -98,9 +103,9 @@ int main(int argc, char** argv) {
 
   heading("2. the placeholder trap: load the published limits and overwrite");
   const YAML::Node config = YAML::LoadFile(limits_path);
-  const std::vector<double> torque = readLimits(config, "published_maximum_joint_torque_nm", model.nv);
-  const std::vector<double> velocity = readLimits(config, "real_velocity_limits_rad_s", model.nv);
-  const std::vector<double> friction = readLimits(config, "dry_friction_coefficients", model.nv);
+  const std::vector<double> torque = readLimits(config, "torque_limit_nm", model);
+  const std::vector<double> velocity = readLimits(config, "velocity_limit_rad_s", model);
+  const std::vector<double> friction = readLimits(config, "dry_friction_nm", model);
 
   for (Eigen::Index i = 0; i < model.nv; ++i) {
     model.effortLimit[i] = torque_scale * torque[static_cast<std::size_t>(i)];

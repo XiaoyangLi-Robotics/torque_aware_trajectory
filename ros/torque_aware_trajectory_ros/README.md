@@ -39,10 +39,11 @@ ros2 service call /certify_trajectory \
   torque_aware_trajectory_ros/srv/CertifyTrajectory "{...}"
 ```
 
-The launch file's arguments are `urdf` and `inertia_yaml`, the arm,
-defaulting to the library's KUKA model and per-link inertia file, as
-the MoveIt plugin uses them; `payload_kg`, 7.0 by default; and
-`controller_recheck`, true by default. The library's install location
+The launch file's arguments are `urdf`, `limits_yaml` and
+`inertia_yaml`, the arm, defaulting to the library's KUKA model, that
+arm's limits and its per-link inertia file; `payload_kg`, 7.0 by
+default; and `controller_recheck`, true by default. A `urdf` other than
+the default is refused without a `limits_yaml` for it. The library's install location
 is recorded when this package is built, since the library lives in a
 prefix of its own.
 
@@ -78,13 +79,19 @@ depends on what went in, and the `message` field always says which:
   controller's quintic between its samples holds them too, so the
   samples can be further apart than the period.
 
-Two details worth knowing before reading a response:
+Three details worth knowing before reading a response:
+
+**Limits belong to named joints.** They are matched to the robot by
+joint name, and the node does not start, and the plugin times nothing,
+unless they name exactly the robot's movable joints. Numbers without
+names are refused.
 
 **Joints are matched by name, never by position.** MoveIt's group
 order, a message's order and the URDF's order are three different
 orders. A request that omits a joint the arm has is refused rather than
 padded, because a torque computed from a partial configuration is not
-the robot's torque.
+the robot's torque, and one that names a joint the arm does not have is
+refused rather than trimmed.
 
 **Speed is reported alongside torque.** This library computes torque,
 but a caller asking whether the arm can drive something is owed the
@@ -120,6 +127,10 @@ under the adapter's own name:
 ```yaml
 torque_aware_time_parameterization:
   payload_kg: 7.0
+  limits_joint_names: [lbr_iiwa_joint_1, lbr_iiwa_joint_2, lbr_iiwa_joint_3,
+                       lbr_iiwa_joint_4, lbr_iiwa_joint_5, lbr_iiwa_joint_6,
+                       lbr_iiwa_joint_7]
+  limits_source: "KUKA LBR iiwa 7 R800, published figures"
   torque_limits_nm: [176.0, 176.0, 110.0, 110.0, 110.0, 40.0, 40.0]
   velocity_limits_rad_s: [1.71, 1.71, 1.75, 2.27, 2.44, 3.14, 3.14]
   acceleration_limit_rad_s2: 60.0

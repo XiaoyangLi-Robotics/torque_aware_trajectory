@@ -96,6 +96,8 @@ class CertifyTrajectoryNode {
                 "(ros2 param set %s payload_kg <value> changes it)",
                 certification_.jointNames().size(), certification_.payload(),
                 node_->get_fully_qualified_name());
+    RCLCPP_INFO(node_->get_logger(), "limits from: %s",
+                certification_.limits().source.c_str());
   }
 
  private:

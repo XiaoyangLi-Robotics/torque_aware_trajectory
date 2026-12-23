@@ -89,12 +89,19 @@ TEST(RobotModel, RefusesTheUrdfPlaceholderTorque) {
                                 "/build/placeholder_limits.yaml";
   {
     std::ofstream file(temporary);
-    file << "robot:\n"
-         << "  real_velocity_limits_rad_s: [1,1,1,1,1,1,1]\n"
-         << "  published_maximum_joint_torque_nm: [300,300,300,300,300,300,300]\n"
-         << "  dry_friction_coefficients: [0,0,0,0,0,0,0]\n";
+    file << "robot:\n  source: the URDF\n  joints:\n";
+    for (int axis = 1; axis <= kDof; ++axis)
+      file << "    - {name: lbr_iiwa_joint_" << axis
+           << ", velocity_limit_rad_s: 1, torque_limit_nm: 300, "
+              "dry_friction_nm: 0}\n";
   }
-  EXPECT_THROW(tat::Limits::fromYaml(temporary, kDof), std::runtime_error);
+  try {
+    tat::Limits::fromYaml(temporary, kDof);
+    ADD_FAILURE() << "the placeholder loaded";
+  } catch (const std::runtime_error &error) {
+    EXPECT_NE(std::string(error.what()).find("placeholder"), std::string::npos)
+        << error.what();
+  }
 }
 
 /// A payload must make the arm heavier, not lighter, and must leave the

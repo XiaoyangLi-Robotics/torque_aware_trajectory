@@ -80,6 +80,15 @@ if(BUILD_TESTING)
       TAT_MODEL_DIR="${torque_aware_DIR}/../../../share/torque_aware"
       TAT_PACKAGE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   endforeach()
+  # The service, through the node's own executable.
+  ament_add_gtest(test_service test/test_service.cpp TIMEOUT 180)
+  target_link_libraries(test_service rclcpp::rclcpp ${typesupport})
+  ament_target_dependencies(test_service trajectory_msgs builtin_interfaces)
+  target_compile_definitions(test_service PRIVATE
+    TAT_SERVICE_NODE="$<TARGET_FILE:certify_trajectory_node>"
+    TAT_MODEL_DIR="${torque_aware_DIR}/../../../share/torque_aware"
+    TAT_PACKAGE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_dependencies(test_service certify_trajectory_node)
 endif()
 
 ament_export_targets(${PROJECT_NAME}Targets HAS_LIBRARY_TARGET)

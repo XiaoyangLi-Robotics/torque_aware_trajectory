@@ -99,6 +99,7 @@ not have:
 | `feasibility` | the rules the 180 trials never reached: joint limits, self-collision, and the safety distance |
 | `torque_recheck` | off unless asked for; on 40 loaded trials it leaves none over the limit, never shortens a trajectory and leaves the ones already inside untouched; and it refuses, without iterating, a path that gravity alone overloads |
 | `controller_interpolation` | the controller's quintic meets every waypoint, the probes find its acceleration peaks, and stretching time scales it exactly; the cubic and the straight line it uses when waypoints carry less are chosen as it chooses them; the controller recheck is off unless asked for, and on 40 loaded trials it leaves the motion between the waypoints inside the limits on a 0.02 ms scan, never shortens anything, and refuses what gravity alone overloads |
+| `limits` | limits reach the joint they name whatever order they come in, and are refused when a name is missing, extra, repeated or absent, or a number or the source is left out; only revolute joints with a range are accepted |
 
 The demo package's `test_controller_quintic` checks the library's
 quintic, cubic and straight line against the controller's own compiled
@@ -120,7 +121,7 @@ exactly on it, which is inside -- with PyBullet's verdict on each.
 
 | class | what it is for |
 | --- | --- |
-| `tat::Limits` | the published per-axis velocity and torque limits, read from `config/`, which refuses a 300 Nm entry |
+| `tat::Limits` | the published velocity and torque limits, each under the name of the joint it belongs to, read from `config/`; a model refuses limits that do not name exactly its joints, and 300 Nm on every joint is refused as the placeholder it is |
 | `tat::RobotModel` | the arm, with a payload as a rigid link on the end effector, and `inverseDynamics` over it |
 | `tat::CubicPath` | a piecewise cubic through joint space; fits with not-a-knot or clamped ends |
 | `tat::SplineTrajectory` | turns TOPP-RA's answer into position against time |

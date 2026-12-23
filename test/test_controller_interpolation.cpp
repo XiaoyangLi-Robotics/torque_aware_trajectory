@@ -206,11 +206,13 @@ TEST(ControllerRecheck, PutsTheControllersMotionInsideTheLimits) {
 /// not lengthened on the way out.
 TEST(ControllerRecheck, RefusesWhatSlowingDownCannotFix) {
   const tat::RobotModel loaded = arm(7.0);
+  const tat::Limits kuka =
+      tat::Limits::fromYaml(repoFile("config/kuka_iiwa_limits.yaml"), kDof);
   const tat::RobotModel underpowered(
       repoFile("models/kuka_iiwa/model.urdf"),
-      tat::Limits::checked(
-          tat::Limits::fromYaml(repoFile("config/kuka_iiwa_limits.yaml"), kDof).velocity,
-          Eigen::VectorXd::Constant(kDof, 20.0)),
+      tat::Limits::checked(kuka.joint_names, kuka.velocity,
+                           Eigen::VectorXd::Constant(kDof, 20.0),
+                           "20 Nm, made up for this test"),
       7.0, repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
   const auto w = waypointsFor(loadedRequests(loaded, 1).front());
   tat::ControllerRecheck recheck;
