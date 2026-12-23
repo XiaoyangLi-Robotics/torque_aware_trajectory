@@ -9,6 +9,7 @@
 // everything.
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -181,6 +182,11 @@ class CertifyTrajectoryNode {
     response.had_timing = (times.array() != 0.0).any();
 
     std::string message;
+    std::string range_message;
+    if (request.payload_range) {
+      response.payload_range_status = "unavailable";
+      range_message = "; no payload range: there is no timing to judge";
+    }
     if (response.had_timing) {
       try {
         // Before the points are judged one by one, which cannot see it:
@@ -228,20 +234,30 @@ class CertifyTrajectoryNode {
         response.certified_as_given = within_torque && within_speed;
         Certification::Violations over =
             certification_.firstViolations(certificate, times, velocities);
+        // The fields as the message carries them: the controller
+        // interpolates what it is sent, and differentiates nothing.
+        const Eigen::MatrixXd sent_velocities =
+            given_velocities.size() == 0
+                ? Eigen::MatrixXd()
+                : certification_.reorder(request.trajectory.joint_names,
+                                         given_velocities);
+        const Eigen::MatrixXd sent_accelerations =
+            given_accelerations.size() == 0
+                ? Eigen::MatrixXd()
+                : certification_.reorder(request.trajectory.joint_names,
+                                         given_accelerations);
+        if (request.payload_range) {
+          tat::SampledTrajectory judged;
+          judged.times = times;
+          judged.duration = times(times.size() - 1);
+          judged.positions = positions;
+          judged.velocities = velocities;
+          judged.accelerations = accelerations;
+          range_message = "; " + rangeFor(times, positions, sent_velocities,
+                                          sent_accelerations, judged, response);
+        }
         std::string executed_message;
         if (certification_.parameters().controller_recheck) {
-          // The fields as the message carries them: the controller
-          // interpolates what it is sent, and differentiates nothing.
-          const Eigen::MatrixXd sent_velocities =
-              given_velocities.size() == 0
-                  ? Eigen::MatrixXd()
-                  : certification_.reorder(request.trajectory.joint_names,
-                                           given_velocities);
-          const Eigen::MatrixXd sent_accelerations =
-              given_accelerations.size() == 0
-                  ? Eigen::MatrixXd()
-                  : certification_.reorder(request.trajectory.joint_names,
-                                           given_accelerations);
           response.controller_judged = true;
           try {
             const auto executed = certification_.asExecuted(
@@ -324,6 +340,8 @@ class CertifyTrajectoryNode {
                        "checked and nothing is certified";
     }
 
+    message += range_message;
+
     if (request.retime) {
       const auto certificate = certification_.fromPath(positions, payload);
       if (!certificate.parameterized) {
@@ -366,6 +384,42 @@ class CertifyTrajectoryNode {
     response.message = message;
     RCLCPP_INFO(node_->get_logger(), "certify_trajectory: %s",
                 message.c_str());
+  }
+
+  /// Fill in the range, and say it in words. A range that cannot be had is
+  /// no reason to withhold the verdict.
+  std::string rangeFor(const Eigen::VectorXd &times,
+                       const Eigen::MatrixXd &positions,
+                       const Eigen::MatrixXd &velocities,
+                       const Eigen::MatrixXd &accelerations,
+                       const tat::SampledTrajectory &judged,
+                       CertifyTrajectory::Response &response) const {
+    using Status = tat::PayloadRange::Status;
+    try {
+      const auto range = certification_.payloadRange(
+          times, positions, velocities, accelerations, judged);
+      switch (range.status) {
+        case Status::kRange:
+          response.payload_range_status = "range";
+          response.payload_min_kg = range.min_kg;
+          response.payload_max_kg = range.max_kg.value_or(
+              std::numeric_limits<double>::infinity());
+          break;
+        case Status::kNoPayload:
+          response.payload_range_status = "no_payload";
+          break;
+        case Status::kOverSpeed:
+          response.payload_range_status = "over_speed";
+          break;
+        case Status::kVelocityStep:
+          response.payload_range_status = "velocity_step";
+          break;
+      }
+      return certification_.describe(range);
+    } catch (const std::exception &error) {
+      response.payload_range_status = "unavailable";
+      return std::string("no payload range: ") + error.what();
+    }
   }
 
   trajectory_msgs::msg::JointTrajectory toMessage(

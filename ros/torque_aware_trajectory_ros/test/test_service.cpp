@@ -378,6 +378,111 @@ TEST(Service, SaysNothingIsExceededExactlyWhenItCertifies) {
   }
 }
 
+/// The range is what the service itself would say, mass by mass.
+TEST(Service, SaysHowMuchTheArmCouldCarry) {
+  for (const std::string tolerance : {"0.0", "0.1"}) {
+    Service service(kukaUrdf(), limitsFile(kukaLimits()) + kukaBody() +
+                                    "    tolerance: " + tolerance + "\n");
+    ASSERT_TRUE(service.ready()) << service.log();
+    auto request = slowMove("lbr_iiwa_joint_");
+    EXPECT_EQ(service.ask(request).payload_range_status, "");
+    request.payload_range = true;
+    const auto response = service.ask(request);
+    ASSERT_EQ(response.payload_range_status, "range") << response.message;
+    EXPECT_EQ(response.payload_min_kg, 0.0);
+    const double most = response.payload_max_kg;
+    EXPECT_GT(most, 5.0);
+    EXPECT_LT(most, 50.0);
+    request.payload_range = false;
+    for (const auto &[mass, passes] : std::vector<std::pair<double, bool>>{
+             {0.0, true}, {0.5 * most, true}, {most, true},
+             {most * (1.0 + 3e-6), false}, {1.5 * most, false}}) {
+      request.payload_kg = mass;
+      EXPECT_EQ(service.ask(request).certified, passes)
+          << mass << " kg of " << most << ", tolerance " << tolerance;
+    }
+    // Straight up, no load pulls at any joint.
+    auto upright = request;
+    upright.payload_range = true;
+    for (auto &point : upright.trajectory.points) point.positions.assign(7, 0.0);
+    const auto unbounded = service.ask(upright);
+    EXPECT_EQ(unbounded.payload_range_status, "range") << unbounded.message;
+    EXPECT_EQ(unbounded.payload_min_kg, 0.0);
+    EXPECT_EQ(unbounded.payload_max_kg,
+              std::numeric_limits<double>::infinity());
+    // Points without accelerations are judged with derived ones as well.
+    request.payload_range = true;
+    request.payload_kg = 0.0;
+    for (auto &point : request.trajectory.points) point.accelerations.clear();
+    const auto cubic = service.ask(request);
+    ASSERT_EQ(cubic.payload_range_status, "range") << cubic.message;
+    request.payload_kg = cubic.payload_max_kg;
+    EXPECT_TRUE(service.ask(request).certified);
+    request.payload_kg *= 1.0 + 3e-6;
+    EXPECT_FALSE(service.ask(request).certified);
+  }
+}
+
+/// Nothing says where a load would be, so nothing says how heavy.
+TEST(Service, HasNoRangeForALoadNobodyDescribed) {
+  const std::string link = "    end_effector_link: lbr_iiwa_link_7\n";
+  for (const auto &[extra, missing] :
+       std::vector<std::pair<std::string, std::string>>{
+           {kOffset, "end_effector_link"}, {link, "payload_offset_m"}}) {
+    Service service(kukaUrdf(), limitsFile(kukaLimits()) +
+                                    "    inertia_yaml: urdf\n" + kEmpty +
+                                    extra);
+    ASSERT_TRUE(service.ready()) << service.log();
+    auto request = slowMove("lbr_iiwa_joint_");
+    request.payload_range = true;
+    const auto response = service.ask(request);
+    EXPECT_TRUE(response.certified) << "the empty arm it asked about passes";
+    EXPECT_EQ(response.payload_range_status, "unavailable");
+    EXPECT_NE(response.message.find("needs " + missing), std::string::npos)
+        << response.message;
+  }
+}
+
+TEST(Service, SaysWhyThereIsNoRange) {
+  Service service(kukaUrdf(), limitsFile(kukaLimits()) + kukaBody());
+  ASSERT_TRUE(service.ready()) << service.log();
+  auto request = slowMove("lbr_iiwa_joint_");
+  request.payload_range = true;
+  const auto status = [&service](const CertifyTrajectory::Request &asked) {
+    const auto response = service.ask(asked);
+    EXPECT_EQ(response.payload_min_kg, 0.0);
+    EXPECT_EQ(response.payload_max_kg, 0.0);
+    return response.payload_range_status;
+  };
+  auto fast = request;
+  fast.trajectory.points[2].positions[2] = 1.5;
+  EXPECT_EQ(status(fast), "over_speed");
+  auto stepping = request;
+  for (auto &point : stepping.trajectory.points) {
+    point.velocities.clear();
+    point.accelerations.clear();
+  }
+  stepping.trajectory.points[2].positions[2] = 0.5;
+  EXPECT_EQ(status(stepping), "velocity_step");
+  // Shaken so hard that the arm alone is over: 200 rad/s^2 at the shoulder,
+  // which only a point can say, so its speed stays inside.
+  auto shaken = request;
+  for (auto &point : shaken.trajectory.points) point.accelerations[1] = 200.0;
+  shaken.trajectory.points[1].time_from_start.sec = 0;
+  shaken.trajectory.points[1].time_from_start.nanosec = 20000000;
+  shaken.trajectory.points[2].time_from_start.sec = 0;
+  shaken.trajectory.points[2].time_from_start.nanosec = 40000000;
+  for (auto &point : shaken.trajectory.points)
+    point.positions = shaken.trajectory.points[0].positions;
+  EXPECT_EQ(status(shaken), "no_payload");
+  auto path = request;
+  for (auto &point : path.trajectory.points) point.time_from_start.sec = 0;
+  EXPECT_EQ(status(path), "unavailable");
+  auto backwards = request;
+  backwards.trajectory.points[2].time_from_start.sec = 1;
+  EXPECT_EQ(status(backwards), "unavailable");
+}
+
 /// 5 kg fixed to the flange in the URDF, with either source of inertias:
 /// what is fixed to the arm counts, and what it carries comes on top.
 TEST(Service, CountsAToolFixedToTheArm) {

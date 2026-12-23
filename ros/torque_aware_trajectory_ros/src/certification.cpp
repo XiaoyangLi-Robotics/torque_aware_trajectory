@@ -305,14 +305,9 @@ Certification::followPayloadParameter(const rclcpp::Node::SharedPtr &node,
       });
 }
 
-const tat::RobotModel &Certification::modelFor(double payload_kg) const {
-  // Checked here as well as in the model: NaN has no place in the order
-  // the models are kept in.
+tat::RobotModel Certification::build(double payload_kg) const {
   requirePayload(payload_kg);
-  const std::lock_guard<std::mutex> lock(mutex_);
-  const auto found = models_.find(payload_kg);
-  if (found != models_.end()) return *found->second;
-  auto model = std::make_unique<tat::RobotModel>(tat::RobotModel::fromXml(
+  return tat::RobotModel::fromXml(
       parameters_.robot_description, limits_,
       {payload_kg, parameters_.end_effector_link,
        // Only an empty arm gets here without one.
@@ -320,7 +315,17 @@ const tat::RobotModel &Certification::modelFor(double payload_kg) const {
        parameters_.payload_inertia_per_kg_m2},
       parameters_.inertia_yaml == Parameters::kUrdfInertia
           ? std::string()
-          : parameters_.inertia_yaml));
+          : parameters_.inertia_yaml);
+}
+
+const tat::RobotModel &Certification::modelFor(double payload_kg) const {
+  // Checked here as well as in the model: NaN has no place in the order
+  // the models are kept in.
+  requirePayload(payload_kg);
+  const std::lock_guard<std::mutex> lock(mutex_);
+  const auto found = models_.find(payload_kg);
+  if (found != models_.end()) return *found->second;
+  auto model = std::make_unique<tat::RobotModel>(build(payload_kg));
   const tat::RobotModel &reference = *model;
   models_.emplace(payload_kg, std::move(model));
   return reference;
@@ -522,6 +527,58 @@ Certification::Executed Certification::asExecuted(
           std::abs(step->step)}},
         executed.first_violations);
   return executed;
+}
+
+tat::PayloadRange Certification::payloadRange(
+    const Eigen::VectorXd &times, const Eigen::MatrixXd &positions,
+    const Eigen::MatrixXd &velocities, const Eigen::MatrixXd &accelerations,
+    const tat::SampledTrajectory &judged) const {
+  tat::SampledTrajectory waypoints;
+  waypoints.times = times;
+  waypoints.duration = times.size() > 0 ? times(times.size() - 1) : 0.0;
+  waypoints.positions = positions;
+  waypoints.velocities = velocities;
+  waypoints.accelerations = accelerations;
+  return tat::payloadRange([this](double mass) { return build(mass); },
+                           waypoints, parameters_.tolerance, {judged});
+}
+
+std::string Certification::describe(const tat::PayloadRange &range) const {
+  const auto name = [this](int axis) {
+    return joint_names_[static_cast<std::size_t>(axis)];
+  };
+  std::ostringstream text;
+  text << std::fixed << std::setprecision(4);
+  const auto from = [&](const tat::PayloadRange::Where &where) {
+    text << " (" << name(where.axis) << " at " << where.time << " s)";
+  };
+  switch (range.status) {
+    case tat::PayloadRange::Status::kRange:
+      text << "on this timing the arm could carry " << range.min_kg << " kg";
+      if (range.min_from) from(*range.min_from);
+      if (range.max_kg) {
+        text << " to " << *range.max_kg << " kg";
+        if (range.max_from) from(*range.max_from);
+      } else {
+        text << " or any more";
+      }
+      break;
+    case tat::PayloadRange::Status::kNoPayload:
+      text << "on this timing a torque is over its limit whatever the arm "
+              "carries";
+      break;
+    case tat::PayloadRange::Status::kOverSpeed:
+      text << "no payload range: " << name(range.speed->axis)
+           << " is too fast at " << range.speed->time
+           << " s, whatever the arm carries";
+      break;
+    case tat::PayloadRange::Status::kVelocityStep:
+      text << "no payload range: the velocity of " << name(range.step->axis)
+           << " jumps at " << range.step->time
+           << " s, whatever the arm carries";
+      break;
+  }
+  return text.str();
 }
 
 double Certification::maxVelocityFraction(

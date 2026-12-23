@@ -17,6 +17,11 @@ float64 payload_kg -1.0
 
 # Return a torque-feasible retiming of the same path in `retimed`.
 bool retime true
+
+# Also say how much the arm could carry through the trajectory as it
+# arrived, on its own timing: payload_range_status and what follows it.
+# payload_kg does not come into it.
+bool payload_range false
 ---
 # Whether everything asked for passed: the trajectory as given if it had
 # timing, and the retiming if one was asked for. False when there was
@@ -60,6 +65,25 @@ float64 max_velocity_fraction_as_executed
 # certified_as_given is true, and when its timing could not be judged at
 # all, in which case message says why.
 LimitViolation[] first_violations
+
+# The masses of payload for which certified_as_given would be true, when
+# payload_range was asked for: the load the node is configured with, its
+# centre of mass and its inertia per kilogram, scaled. Judged as the
+# trajectory is, at the node's tolerance and every 0.1 ms between the
+# points, that also when controller_recheck is off. Not part of certified.
+#   ""              not asked for
+#   "range"         payload_min_kg to payload_max_kg, both included.
+#                   payload_max_kg is infinite if no load is too heavy.
+#   "no_payload"    a torque is over its limit whatever is carried
+#   "over_speed"    a joint is too fast, which no payload changes; torque
+#                   was not looked at
+#   "velocity_step" the same for a jump in velocity
+#   "unavailable"   could not be worked out; message says why
+# The two masses are zero in every case but "range". That alone does not
+# mean an empty arm passes: read the status.
+string payload_range_status
+float64 payload_min_kg
+float64 payload_max_kg
 
 # The retiming, when one was asked for and the solver found one.
 bool retimed_available

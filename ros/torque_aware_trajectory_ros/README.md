@@ -109,7 +109,7 @@ rejected as a whole, and the node does not start on a parameter that is
 one. Every comparison with NaN is false, so it would otherwise count as
 never over a limit.
 
-Four details worth knowing before reading a response:
+Five details worth knowing before reading a response:
 
 **Limits belong to named joints.** They are matched to the robot by
 joint name, and the node does not start, and the plugin times nothing,
@@ -138,6 +138,17 @@ and the controller's motion between them, so a time is within 0.1 ms of
 the crossing, and it is empty exactly when the trajectory as given was
 judged and passed. `message` says the same in words, and so does the
 plugin's error in the log, MoveIt having no field for it.
+
+**How much could it carry?** With `payload_range` true, the answer also
+says which payloads the trajectory would pass with on its own timing,
+`payload_min_kg` to `payload_max_kg`, for the load described by
+`payload_offset_m` and `payload_inertia_per_kg_m2`. Look at
+`payload_range_status` first: only `range` comes with numbers.
+`no_payload` means a torque is over its limit whatever is carried, and
+`over_speed` and `velocity_step` that the motion fails for a reason no
+payload has to do with. The lower end is above zero when the load is what
+balances the arm. It is about the trajectory that was sent, not the
+retiming; send that back to ask about it.
 
 ## The adapter
 

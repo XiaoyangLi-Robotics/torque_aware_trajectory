@@ -11,6 +11,7 @@
 
 #include <rclcpp/node.hpp>
 #include <tat/controller_interpolation.hpp>
+#include <tat/payload_range.hpp>
 #include <tat/robot_model.hpp>
 #include <tat/trajectory_certifier.hpp>
 
@@ -273,6 +274,20 @@ class Certification {
                       const Eigen::MatrixXd &accelerations,
                       double payload_kg) const;
 
+  /// How much the arm could carry through a trajectory on its own timing:
+  /// the masses for which both asExecuted and asGiven would pass at this
+  /// node's tolerance, of the load the parameters describe. The points are
+  /// as asExecuted takes them; `judged` is what asGiven was given, with
+  /// velocities and accelerations the points may not carry. Throws without
+  /// an end_effector_link or a payload_offset_m.
+  tat::PayloadRange payloadRange(const Eigen::VectorXd &times,
+                                 const Eigen::MatrixXd &positions,
+                                 const Eigen::MatrixXd &velocities,
+                                 const Eigen::MatrixXd &accelerations,
+                                 const tat::SampledTrajectory &judged) const;
+  /// The same in words.
+  std::string describe(const tat::PayloadRange &range) const;
+
   /// The largest speed in `velocities` as a fraction of that axis's
   /// limit. Torque is what this library is about, but a caller asking
   /// "can the arm drive this" is owed the other answer too: a
@@ -302,6 +317,8 @@ class Certification {
   /// Throws unless a payload of this mass can be modelled from what the
   /// parameters say.
   void requirePayload(double payload_kg) const;
+  /// The arm carrying it, for one use; modelFor keeps the ones it builds.
+  tat::RobotModel build(double payload_kg) const;
 
   Parameters parameters_;
   tat::Limits limits_;
