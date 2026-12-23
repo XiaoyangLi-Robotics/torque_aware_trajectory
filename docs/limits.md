@@ -36,6 +36,18 @@ in the code, and each is a reason not to read a utilization of 99.9% as
 
   There is also no speed-dependent torque curve and no limit on torque
   rate. A test refuses the URDF's placeholder of 300 Nm on every axis.
+* **The duration of a single path is sensitive to where its samples
+  land.** A trajectory is sampled every 20 ms, and the rescaling and the
+  controller recheck stretch it until what those samples describe is
+  inside the limits. A slightly different duration moves every sample, so
+  a tiny change in an input can change how far one path is stretched.
+  Measured on 30 recorded paths at each of 0, 2 and 7 kg, with the
+  velocity limits changed by at most 0.3 % (from rounded figures to the
+  published ones): the solver's own answer moved by at most 0.22 %, while
+  the final duration of single paths moved by up to about 10 % (from
+  -11.5 % to +9.6 %, both at 7 kg). The median change was +0.04 % to
+  +0.21 %, and no verdict changed. So compare settings by the median over
+  many paths, not by one path.
 * **Mock controller only. Verified in simulation only.** The MoveIt
   demo executes on `ros2_control`'s `mock_components`, which reports
   back exactly the state it was commanded. So there is no tracking

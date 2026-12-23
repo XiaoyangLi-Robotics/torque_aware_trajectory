@@ -99,8 +99,10 @@ names are refused.
 order, a message's order and the URDF's order are three different
 orders. A request that omits a joint the arm has is refused rather than
 padded, because a torque computed from a partial configuration is not
-the robot's torque, and one that names a joint the arm does not have is
-refused rather than trimmed.
+the robot's torque. A request that names a joint the model does not have
+is refused too, rather than trimmed: a trajectory for the arm and its
+gripper together, for instance. Send the arm's joints alone. The plugin
+holds a planning group to the same rule.
 
 **Speed is reported alongside torque.** This library computes torque,
 but a caller asking whether the arm can drive something is owed the
