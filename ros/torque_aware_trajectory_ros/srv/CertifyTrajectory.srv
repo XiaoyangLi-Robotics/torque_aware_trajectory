@@ -19,7 +19,9 @@ float64 payload_kg -1.0
 bool retime true
 ---
 # Whether everything asked for passed: the trajectory as given if it had
-# timing, and the retiming if one was asked for.
+# timing, and the retiming if one was asked for. False when there was
+# neither: a path without timing and no retiming means nothing was
+# checked, and message says so.
 bool certified
 
 # What was actually judged, and why the answer is what it is. Always

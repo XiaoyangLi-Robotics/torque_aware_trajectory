@@ -76,7 +76,9 @@ depends on what went in, and the `message` field always says which:
   returned if one was asked for.
 * **A path with no timing** -- every point at time zero -- has no
   torque, and nothing is judged. Saying so is more useful than
-  inventing a timing and reporting on that.
+  inventing a timing and reporting on that. The answer then rests on the
+  retiming; with `retime` false as well, nothing was checked, so
+  `certified` is false and the message says that.
 * **A retiming** is returned unless `retime` is false: the same path,
   timed so the torque limits hold, sampled at the configured period.
   With `controller_recheck` on, it is slowed down further until the

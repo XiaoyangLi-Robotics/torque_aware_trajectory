@@ -294,9 +294,12 @@ class CertifyTrajectoryNode {
                   error.what();
       }
     } else {
-      message =
-          "no timing: all points are at zero time, so this is a path and "
-          "has no torque. Nothing was judged as given";
+      message = "no timing: all points are at zero time, so this is a path "
+                "and has no torque. ";
+      message += request.retime
+                     ? "Nothing was judged as given"
+                     : "No retiming was asked for either, so nothing was "
+                       "checked and nothing is certified";
     }
 
     if (request.retime) {
@@ -326,10 +329,11 @@ class CertifyTrajectoryNode {
       }
     }
 
-    // Certified means everything that was judged passed. A path with no
-    // timing is not evidence either way, so it does not count against
-    // the answer -- but a retiming that was asked for and failed does.
+    // Certified means something was judged and all of it passed. A path
+    // with no timing is not evidence either way: with a retiming the
+    // answer is the retiming's, and without one there is no answer.
     response.certified =
+        (response.had_timing || request.retime) &&
         (!response.had_timing || response.certified_as_given) &&
         (!request.retime ||
          (response.retimed_available && response.certified_retimed));

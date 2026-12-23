@@ -284,9 +284,23 @@ TEST(Service, RefusesTimesThatDoNotAdvance) {
   }
 }
 
-/// A path is still a path: every time zero means there is no timing, and
-/// nothing about that changed.
-TEST(Service, StillRetimesAPathWithoutTiming) {
+/// A path without timing has no torque, and without a retiming there is
+/// nothing left to check. It came back certified.
+TEST(Service, DoesNotCertifyWhatItDidNotCheck) {
+  Service service(kukaUrdf(), limitsFile(kukaLimits()));
+  ASSERT_TRUE(service.ready()) << service.log();
+  auto request = slowMove("lbr_iiwa_joint_");
+  for (auto &point : request.trajectory.points) point.time_from_start.sec = 0;
+  const auto response = service.ask(request);
+  EXPECT_FALSE(response.certified) << response.message;
+  EXPECT_FALSE(response.had_timing);
+  EXPECT_FALSE(response.retimed_available);
+  EXPECT_NE(response.message.find("nothing was checked"), std::string::npos)
+      << response.message;
+}
+
+/// With a retiming, the retiming is what is judged.
+TEST(Service, RetimesAPathWithoutTimingAndGoesByThat) {
   Service service(kukaUrdf(), limitsFile(kukaLimits()));
   ASSERT_TRUE(service.ready()) << service.log();
   auto request = slowMove("lbr_iiwa_joint_");
