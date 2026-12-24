@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-Two arm models are vendored. The KUKA is under `models/kuka_iiwa/`.
+Nine arm models are vendored. The KUKA iiwa 7 is under `models/kuka_iiwa/`.
 `models/kuka_iiwa/PROVENANCE.md` has the details. In short:
 
 * `model.urdf` and `meshes/` are copied verbatim from **pybullet_data**,
@@ -31,5 +31,14 @@ arm. `models/ur5/PROVENANCE.md` has the details. In short:
 * Its limits in `config/ur5_limits.yaml` are Universal Robots' published
   figures, with their sources cited in the file.
 
-KUKA and LBR iiwa are KUKA's names for its robot, and UR5 is Universal
-Robots'. This project is not affiliated with or endorsed by either.
+Seven more are there for [the survey](arm_survey.md), each with its own
+`PROVENANCE.md`, licence and cited limits, and none with meshes:
+
+* `ur3e`, `ur5e`, `ur10e`, `ur16e`: ur_description 3.6.1, BSD 3-Clause. The
+  UR3e's last joint was changed from continuous to +/- 360 degrees.
+* `fer`, `fr3`: Franka Robotics' franka_description 2.9.0, Apache 2.0.
+* `iiwa14`: from RobotLocomotion/models, BSD 3-Clause. Not a KUKA file.
+
+KUKA and LBR iiwa are KUKA's names, UR and Universal Robots are Universal
+Robots', and Franka is Franka Robotics'. This project is not affiliated with
+or endorsed by any of them.

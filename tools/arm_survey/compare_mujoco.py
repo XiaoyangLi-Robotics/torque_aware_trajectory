@@ -3,7 +3,9 @@
 
 As tools/ur5_mujoco/compare.py, for every arm in arms.yaml: random motion
 states, empty and with the rated payload, this library's inverse dynamics
-against mj_inverse. Friction and damping in a URDF are left out on both
+against mj_inverse. MuJoCo refuses a link whose principal moments no solid
+body can have, which some published ones are by a little; those are put into
+its model afterwards, as the URDF has them, and named on stderr. Friction and damping in a URDF are left out on both
 sides. The iiwa 7 is compared on its URDF's own inertias.
 
     python3 tools/arm_survey/compare_mujoco.py BUILD_DIR > mujoco.csv
@@ -37,7 +39,7 @@ def mujoco_model(urdf, payload_kg, link_name):
     extension = ElementTree.SubElement(robot, "mujoco")
     # Keep every number as the URDF has it.
     ElementTree.SubElement(extension, "compiler", fusestatic="false",
-                           balanceinertia="false", boundmass="0",
+                           balanceinertia="true", boundmass="0",
                            boundinertia="0")
     if payload_kg:
         link = ElementTree.SubElement(robot, "link", name="payload")
@@ -51,8 +53,31 @@ def mujoco_model(urdf, payload_kg, link_name):
         ElementTree.SubElement(joint, "origin", xyz=f"0 0 {OFFSET_M}")
         ElementTree.SubElement(joint, "parent", link=link_name)
         ElementTree.SubElement(joint, "child", link="payload")
-    return mujoco.MjModel.from_xml_string(
+    model = mujoco.MjModel.from_xml_string(
         ElementTree.tostring(robot, encoding="unicode"))
+    for link in robot.findall("link"):
+        inertia = link.find("inertial/inertia")
+        if inertia is None:
+            continue
+        xx, yy, zz, xy, xz, yz = (float(inertia.get(k)) for k in
+                                  ("ixx", "iyy", "izz", "ixy", "ixz", "iyz"))
+        moments, axes = np.linalg.eigh([[xx, xy, xz], [xy, yy, yz], [xz, yz, zz]])
+        if moments[0] + moments[1] >= moments[2]:
+            continue
+        origin = link.find("inertial/origin")
+        turn = "0 0 0" if origin is None else origin.get("rpy", "0 0 0")
+        assert not any(map(float, turn.split())), "a turned inertial frame"
+        if np.linalg.det(axes) < 0:
+            axes[:, 0] *= -1
+        body = model.body(link.get("name"))
+        quaternion = np.empty(4)
+        mujoco.mju_mat2Quat(quaternion, axes.flatten())
+        model.body_inertia[body.id] = moments
+        model.body_iquat[body.id] = quaternion
+        if not payload_kg:
+            print(f"{link.get('name')}: moments {moments} kg m^2 break the "
+                  "triangle rule", file=sys.stderr)
+    return model
 
 
 def main():

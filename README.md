@@ -4,9 +4,10 @@
 
 A MoveIt 2 time-parameterization plugin, on a ROS-free C++17 core,
 that times a planned path so no joint of the arm is asked for more torque
-or more speed than its limits allow, under payload. The numbers here are
-for a 7-axis KUKA LBR iiwa 7 R800; it takes
-[any serial arm of revolute joints](#use-it-with-your-robot).
+or more speed than its limits allow, under payload. The MoveIt results
+here are for a 7-axis KUKA LBR iiwa 7 R800; it takes
+[any serial arm of revolute joints](#use-it-with-your-robot), and its core
+has been run on [nine](#nine-arms).
 
 ![the demo running](ros/torque_aware_demo/results/rviz_demo.gif)
 
@@ -200,6 +201,28 @@ points carry:
 `ros2 param set` has no effect until the node is restarted; only
 `payload_kg` can be changed on a running node.
 
+## Nine arms
+
+The core library on nine arms whose makers publish torque limits, each with
+its rated payload: 60 random joint paths, timed without torque limits and then
+torque-aware. This is not a MoveIt run, and not a comparison between arms.
+
+| arm | payload | without torque limits, over torque at 60 rad/s^2 | at 10 rad/s^2 | torque-aware, over torque or speed | time it costs at 60 / 10 rad/s^2 |
+| --- | --- | --- | --- | --- | --- |
+| UR3e | 3 kg | 53 of 60, up to 3.06x | 3 of 60, up to 1.16x | **0 of 60** | 8 % / 0 % |
+| UR5 (CB3) | 5 kg | 51 of 60, up to 4.92x | 7 of 60, up to 1.23x | **0 of 60** | 11 % / 0 % |
+| UR5e | 5 kg | 54 of 60, up to 5.42x | 12 of 60, up to 1.34x | **0 of 60** | 12 % / 0 % |
+| UR10e | 12.5 kg | 60 of 60, up to 9.25x | 40 of 60, up to 2.40x | **0 of 60** | 32 % / 4 % |
+| UR16e | 16 kg | 59 of 60, up to 5.55x | 20 of 60, up to 1.68x | **0 of 60** | 15 % / 0 % |
+| Franka FER (Panda) | 3 kg | 57 of 60, up to 4.22x | 9 of 60, up to 1.35x | **0 of 60** | 12 % / 0 % |
+| Franka FR3 | 3 kg | 60 of 60, up to 4.65x | 21 of 60, up to 1.56x | **0 of 60** | 19 % / 0 % |
+| KUKA iiwa 7 R800 | 7 kg | 60 of 60, up to 4.91x | 15 of 60, up to 1.30x | **0 of 60** | 11 % / 0 % |
+| KUKA iiwa 14 R820 | 14 kg | 60 of 60, up to 4.87x | 10 of 60, up to 1.42x | **0 of 60** | 9 % / 0 % |
+
+On all nine, torque agrees with MuJoCo's to 2.7e-12 Nm. The rules, which were
+written before the run, every table, and what the numbers do not say:
+[docs/arm_survey.md](docs/arm_survey.md).
+
 ## Architecture
 
 ```mermaid
@@ -359,6 +382,7 @@ plugin's parameters or, for the service, in
 * [Judged on torque and on speed](docs/torque_and_speed_results.md): both tables above per run, what changed from the previous version, and the 0.1 ms check.
 * [Against TOTG with derated acceleration, judged on what the controller executes](docs/derating_controller_results.md): per-run tables, the tuning, the replan, the 0.1 ms check; and [its pre-registration](docs/derating_controller_preregistration.md). The first version, judged at the samples: [results](docs/derating_results.md) and [pre-registration](docs/derating_preregistration.md).
 * [Torque between the waypoints, computation time, and the acceleration-by-payload grid](docs/followup_results.md): the check under the controller's interpolation, how the fix probes, where the plugin's fixed overhead comes from, and [the grid's pre-registration](docs/grid_preregistration.md).
+* [Nine arms](docs/arm_survey.md): the core library on UR, Franka and KUKA arms, and their dynamics against MuJoCo's.
 * [Architecture](docs/architecture.md): what the plugin replaces in a stock pipeline.
 * [Alignment with the prototype](docs/alignment.md): the golden table, with the asserted tolerance and the measured worst case per row.
 * [Obstacle distance: PyBullet's millimetre](docs/collision_margin.md): the collision margin, and what it means for the safety distance.

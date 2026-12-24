@@ -25,7 +25,9 @@ test/golden/  what the PyBullet prototype computes, recorded run by run;
               the C++ side is graded against these files
 tools/        the exporter that produced them, run against the prototype;
               and ur5_mujoco/, which compares the UR5's torques with
-              MuJoCo's, by hand and not in CI
+              MuJoCo's, and arm_survey/, which does that and times paths
+              for nine arms; both by hand and not in CI
+results/      what tools/arm_survey printed
 ```
 
 ## Building
@@ -81,7 +83,7 @@ is one reason; two more are specific to this code:
 
 `ci/test.sh` runs all of them.
 
-`ctest` runs fifteen in the library, and `colcon test` another 93 cases
+`ctest` runs sixteen in the library, and `colcon test` another 93 cases
 in the wrapper package, eleven of them launching its launch file, and 11 in
 the demo package. Three of the demo's
 are built only where `joint_trajectory_controller` is installed, which
@@ -91,7 +93,8 @@ dynamics, the time-rescaling loop, and the feasibility rules -- three
 check the pipeline, two check the rechecks, which the prototype does
 not have, three check what is put in, limits, numbers and payload, one checks where
 a violation is said to begin, one the payloads a motion allows, and one
-certifies a second arm:
+certifies a second arm, and one the seven arms added for
+[the survey](arm_survey.md):
 
 | test | what it holds to account |
 |---|---|
@@ -110,6 +113,7 @@ certifies a second arm:
 | `first_violation` | the first moment over a torque or speed limit, or at which velocity steps, is the earliest and not the worst, and there is one exactly when the trajectory fails at that tolerance |
 | `payload_range` | the masses that pass on a fixed timing: both ends pass and 3e-6 beyond them does not, every mass of a scan is judged as the range says, a counterweight gives a lower end above zero, and no payload, no upper bound and too fast are told apart |
 | `ur5` | a Universal Robots UR5 with 3 kg: its torque stretched out level is what a hand calculation gives, the KUKA's limits are refused for it, a timing is certified within 150, 150, 150, 28, 28 and 28 Nm and 180 deg/s, all written down again in the test, and the same motion run faster is refused at one of those. The service, the plugin and the launch file are each tested with the same arm |
+| `arms` | the other seven arms of [the survey](arm_survey.md): each loads with its rated payload, is held to its own published limits, written down again in the test, refuses the KUKA's, and gets one timing certified inside them |
 
 The demo package's `test_controller_quintic` checks the library's
 quintic, cubic and straight line against the controller's own compiled

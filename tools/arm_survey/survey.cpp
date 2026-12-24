@@ -117,6 +117,7 @@ int main(int argc, char **argv) {
                                                        still, still)
                                        .cwiseAbs().array() /
                                    arm.limits().torque.array()).maxCoeff());
+          request.certify_against = {&arm};
           request.max_waypoint_spacing = kSpacing;
           request.parameterization.sample_period = kSamplePeriod;
           request.parameterization.velocity_limits = arm.limits().velocity;
