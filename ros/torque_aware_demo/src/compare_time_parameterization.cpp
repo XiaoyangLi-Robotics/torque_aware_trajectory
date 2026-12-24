@@ -516,12 +516,13 @@ int main(int argc, char **argv) {
 
       // max_utilization and certified are judged on the controller's
       // interpolation (utilization_*.csv); the waypoint_ columns at the
-      // waypoints alone (waypoint_utilization_*.csv).
+      // waypoints alone (waypoint_utilization_*.csv). All of these are
+      // torque; max_velocity_fraction is speed, on the interpolation.
       std::ofstream summary(output_dir /
                             ("curves_" + scenario.name + ".csv"));
       summary << "trial,method,payload_kg,duration_s,max_utilization,"
                  "probes,certified,waypoint_max_utilization,waypoints,"
-                 "waypoint_certified\n";
+                 "waypoint_certified,max_velocity_fraction\n";
       summary.precision(9);
       for (double payload : plot_payloads) {
         setPayload(payload);
@@ -554,7 +555,9 @@ int main(int argc, char **argv) {
                   << (torque.certified ? "yes" : "no") << ","
                   << at_waypoints.max_utilization << ","
                   << samples.times.size() << ","
-                  << (at_waypoints.certified ? "yes" : "no") << "\n";
+                  << (at_waypoints.certified ? "yes" : "no") << ","
+                  << certifier.maxVelocityFraction(executed.velocities)
+                  << "\n";
           RCLCPP_INFO(log,
                       "%s %s at %.0f kg: %.3f s, peak %.1f%% of limit as "
                       "executed%s, %.1f%% at the waypoints",

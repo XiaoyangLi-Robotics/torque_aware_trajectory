@@ -7,6 +7,11 @@
 // Also recorded, deciding nothing: the same every 0.1 ms (b-fine), and
 // the delivered samples alone, the first comparison's check.
 //
+// The *_speed_* columns, at the end of each row, were added later: the
+// largest |velocity| / limit on the same three sets of instants, held to
+// the arm's published limits for every method alike. They were not
+// pre-registered; see docs/torque_and_speed_results.md.
+//
 // This file began as a copy of derating_experiment.cpp, which is left
 // as it was; the controller interpolation is a copy of the one in
 // followup_experiments.cpp.
@@ -160,6 +165,8 @@ struct Planned {
 
 struct Verdict {
   double samples = 0.0, controller = 0.0, fine = 0.0;
+  /// The same for speed, which no payload changes.
+  double speed_samples = 0.0, speed_controller = 0.0, speed_fine = 0.0;
 };
 /// A timed trajectory, judged at both payloads: worst multiple of a
 /// limit at the samples, under (b), and under (b-fine).
@@ -299,7 +306,10 @@ std::vector<Verdict> verdicts(const robot_trajectory::RobotTrajectory &trajector
   std::vector<Verdict> out;
   for (double payload : payloads)
     out.push_back({worstOf(got, certifier, payload), worstOf(b, certifier, payload),
-                   worstOf(fine, certifier, payload)});
+                   worstOf(fine, certifier, payload),
+                   certifier.maxVelocityFraction(got.velocities),
+                   certifier.maxVelocityFraction(b.velocities),
+                   certifier.maxVelocityFraction(fine.velocities)});
   return out;
 }
 
@@ -580,21 +590,27 @@ void test(const std::vector<Planned> &paths, const Adapter &stock,
   for (const char *kg : {"0kg", "7kg"})
     table << ",ours_" << kg << "_ok,ours_" << kg << "_duration_s,ours_" << kg
           << "_samples,ours_" << kg << "_b,ours_" << kg << "_fine";
+  for (const char *m : {"totg", "global", "per_axis", "ours_0kg", "ours_7kg"})
+    for (const char *check : {"samples", "b", "fine"})
+      table << "," << m << "_speed_" << check;
   table << "\n";
 
   for (const Planned &p : paths) {
     table << p.query.scenario << "," << p.query.trial << ","
           << (p.ok ? "yes" : "no") << "," << p.points;
     if (!p.ok) {
-      table << std::string(3 * 8 + 2 * 5, ',') << "\n";
+      table << std::string(3 * 8 + 2 * 5 + 5 * 3, ',') << "\n";
       continue;
     }
+    std::vector<Verdict> speeds;
     for (const Judged &j : {stockAt(stock, p, 1.0, certifier),
                             stockAt(stock, p, k, certifier),
-                            perAxisAt(p, factors, certifier)})
+                            perAxisAt(p, factors, certifier)}) {
+      speeds.push_back(j.at_0);
       table << "," << (j.ok ? "yes" : "no") << "," << j.duration << ","
             << j.at_0.samples << "," << j.at_0.controller << "," << j.at_0.fine << ","
             << j.at_7.samples << "," << j.at_7.controller << "," << j.at_7.fine;
+    }
     for (double payload : {0.0, 7.0}) {
       setPayload(payload);
       planning_interface::MotionPlanResponse response;
@@ -607,7 +623,11 @@ void test(const std::vector<Planned> &paths, const Adapter &stock,
       table << "," << (response.error_code ? "yes" : "no") << ","
             << response.trajectory->getDuration() << "," << v.samples << ","
             << v.controller << "," << v.fine;
+      speeds.push_back(v);
     }
+    for (const Verdict &v : speeds)
+      table << "," << v.speed_samples << "," << v.speed_controller << ","
+            << v.speed_fine;
     table << "\n";
     table.flush();
   }

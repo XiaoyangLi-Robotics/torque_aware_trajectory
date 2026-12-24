@@ -4,6 +4,11 @@ the controller's interpolation, from the per-run CSVs that
 `derating_controller mode:=test` writes. The decision rules are the ones
 fixed in docs/derating_controller_preregistration.md.
 
+A run made since the speed columns were added is judged on speed as well:
+a query counts against a method when torque or speed is over its limit,
+and the two are counted apart. Runs without those columns come out as they
+always did.
+
     python3 scripts/summarize_derating_controller.py run_*.csv
 """
 import csv
@@ -33,12 +38,55 @@ def ok(row, method, payload):
     return row[f"{method}_ok"] == "yes"
 
 
+def speed(row, method, payload, check="b"):
+    """Largest |velocity| / limit; 0 in a run that did not record it."""
+    name = f"ours_{payload}kg" if method == "ours" else method
+    return float(row.get(f"{name}_speed_{check}") or 0.0)
+
+
+def has_speed(rows):
+    return "totg_speed_b" in rows[0]
+
+
+def over_torque(row, method, payload, check="b"):
+    return utilization(row, method, payload, check) > 1.0
+
+
+def over_speed(row, method, payload, check="b"):
+    return speed(row, method, payload, check) > 1.0
+
+
 def over(row, method, payload, check="b"):
-    """Over the limit; for the plugin a refusal counts as over, as
-    pre-registered."""
+    """Over a limit, torque's or speed's; for the plugin a refusal counts
+    as over, as pre-registered."""
     if method == "ours" and not ok(row, method, payload):
         return True
-    return utilization(row, method, payload, check) > 1.0
+    return (over_torque(row, method, payload, check)
+            or over_speed(row, method, payload, check))
+
+
+def speed_tables(runs):
+    """Torque and speed apart, and queries with either: each cell queries
+    over / worst multiple."""
+    for payload in (7, 0):
+        print(f"\n## Torque and speed apart, {payload} kg\n")
+        print("| run | method | " + " | ".join(
+            f"torque, {label} | speed, {label} | either, {label}"
+            for _, label in CHECKS[:2]) + " |")
+        print("| --- | --- | " + " | ".join(["---"] * 6) + " |")
+        for index, rows in enumerate(runs, 1):
+            planned = [r for r in rows if r["planned"] == "yes"]
+            for method, label in METHODS:
+                cells = []
+                for check, _ in CHECKS[:2]:
+                    cells += [
+                        f"{sum(over_torque(r, method, payload, check) for r in planned)} / "
+                        f"{max(utilization(r, method, payload, check) for r in planned):.4f}x",
+                        f"{sum(over_speed(r, method, payload, check) for r in planned)} / "
+                        f"{max(speed(r, method, payload, check) for r in planned):.6f}x",
+                        str(sum(over(r, method, payload, check) for r in planned))]
+                print(f"| {index} | {label} | " + " | ".join(cells) + " |")
+    print()
 
 
 def main(paths):
@@ -96,6 +144,9 @@ def main(paths):
         print(f"| {index} | {ours_over_7} | {ours_over_0} | {global_over_7} | "
               f"{h1_ratio:.3f} | {h2_ratio:.3f} | {pa_0:.3f} | {pa_7:.3f} |")
 
+    if all(has_speed(rows) for rows in runs):
+        speed_tables(runs)
+
     n = len(runs)
     print(f"\nH1 held in {verdict['H1']} of {n} runs -> "
           f"{'holds' if verdict['H1'] == n else 'does not hold'}")
@@ -121,9 +172,12 @@ def ranges(paths):
         with open(path, newline="", encoding="utf-8") as handle:
             runs.append([r for r in csv.DictReader(handle) if r["planned"] == "yes"])
     print("\n## Over the runs: each cell the range across them\n")
-    print("| payload | method | over, (b) | worst, (b) | over, (b-fine) | worst, (b-fine) "
-          "| median duration / TOTG |")
-    print("| --- | --- | --- | --- | --- | --- | --- |")
+    with_speed = all(has_speed(rows) for rows in runs)
+    print("| payload | method | " + " | ".join(
+        f"over, {c} | worst, {c}" if not with_speed else
+        f"over torque, {c} | worst torque, {c} | over speed, {c} | worst speed, {c} | either, {c}"
+        for c in ("(b)", "(b-fine)")) + " | median duration / TOTG |")
+    print("| --- | --- | " + " | ".join(["---"] * (11 if with_speed else 5)) + " |")
     for payload in (7, 0):
         for method, label in METHODS:
             def span(values, fmt):
@@ -132,10 +186,18 @@ def ranges(paths):
                     f"{fmt.format(lo)} to {fmt.format(hi)}"
             cells = []
             for check in ("b", "fine"):
-                cells.append(span([sum(over(r, method, payload, check) for r in rows)
+                counted = over_torque if with_speed else over
+                cells.append(span([sum(counted(r, method, payload, check) for r in rows)
                                    for rows in runs], "{:d}"))
                 cells.append(span([max(utilization(r, method, payload, check) for r in rows)
                                    for rows in runs], "{:.4f}x"))
+                if with_speed:
+                    cells.append(span([sum(over_speed(r, method, payload, check) for r in rows)
+                                       for rows in runs], "{:d}"))
+                    cells.append(span([max(speed(r, method, payload, check) for r in rows)
+                                       for rows in runs], "{:.6f}x"))
+                    cells.append(span([sum(over(r, method, payload, check) for r in rows)
+                                       for rows in runs], "{:d}"))
             cells.append(span([statistics.median(duration(r, method, payload) /
                                                  duration(r, "totg", payload) for r in rows)
                                for rows in runs], "{:.3f}"))
