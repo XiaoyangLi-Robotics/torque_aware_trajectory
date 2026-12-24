@@ -1,0 +1,15 @@
+# The arms, and what each one carries: the maker's rated payload, as a point
+# mass 50 mm out along the z axis of the last link.
+arms:
+  - {id: ur3e, name: UR3e, payload_kg: 3.0, link: tool0}
+  - {id: ur5, name: UR5 (CB3), payload_kg: 5.0, link: tool0}
+  - {id: ur5e, name: UR5e, payload_kg: 5.0, link: tool0}
+  - {id: ur10e, name: UR10e, payload_kg: 12.5, link: tool0}
+  - {id: ur16e, name: UR16e, payload_kg: 16.0, link: tool0}
+  - {id: fer, name: Franka FER (Panda), payload_kg: 3.0, link: fer_link8}
+  - {id: fr3, name: Franka FR3, payload_kg: 3.0, link: fr3_link8}
+  # The model and the inertias everything else in this repository uses.
+  - {id: iiwa7, name: KUKA iiwa 7 R800, payload_kg: 7.0, link: lbr_iiwa_link_7,
+     urdf: models/kuka_iiwa/model.urdf, limits: config/kuka_iiwa_limits.yaml,
+     inertia: config/kuka_iiwa_pybullet_inertia.yaml}
+  - {id: iiwa14, name: KUKA iiwa 14 R820, payload_kg: 14.0, link: iiwa_link_ee}

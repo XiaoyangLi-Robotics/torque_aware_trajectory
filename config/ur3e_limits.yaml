@@ -1,0 +1,41 @@
+# Per-axis limits for the Universal Robots UR3e, in the format of
+# kuka_iiwa_limits.yaml. Used by tools/arm_survey.
+robot:
+  model: ur3e/ur3e.urdf
+  source: >-
+    torque: Universal Robots, "Max. joint torques", UR3e; velocity: UR3e User Manual, as recorded in ur_description 3.6.1
+
+  # torque_limit_nm: https://www.universal-robots.com/articles/ur/robot-care-maintenance/max-joint-torques-cb3-and-e-series/
+  # The page says these are the joint's own maximum and that an
+  # application cannot use the full value.
+  #
+  # velocity_limit_rad_s: config/ur3e/joint_limits.yaml in ur_description
+  # 3.6.1, which cites the manual. The manual was not checked again here.
+  #
+  # A published maximum: nothing says it can be sustained indefinitely.
+  # dry_friction_nm: zero, because no measured value is known.
+  joints:
+    - name: shoulder_pan_joint
+      velocity_limit_rad_s: 3.141593  # 180 deg/s
+      torque_limit_nm: 54.0
+      dry_friction_nm: 0.0
+    - name: shoulder_lift_joint
+      velocity_limit_rad_s: 3.141593  # 180 deg/s
+      torque_limit_nm: 54.0
+      dry_friction_nm: 0.0
+    - name: elbow_joint
+      velocity_limit_rad_s: 3.141593  # 180 deg/s
+      torque_limit_nm: 28.0
+      dry_friction_nm: 0.0
+    - name: wrist_1_joint
+      velocity_limit_rad_s: 6.283185  # 360 deg/s
+      torque_limit_nm: 9.0
+      dry_friction_nm: 0.0
+    - name: wrist_2_joint
+      velocity_limit_rad_s: 6.283185  # 360 deg/s
+      torque_limit_nm: 9.0
+      dry_friction_nm: 0.0
+    - name: wrist_3_joint
+      velocity_limit_rad_s: 6.283185  # 360 deg/s
+      torque_limit_nm: 9.0
+      dry_friction_nm: 0.0

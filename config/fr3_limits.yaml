@@ -1,0 +1,45 @@
+# Per-axis limits for the Franka Research 3 (FR3), in the format of
+# kuka_iiwa_limits.yaml. Used by tools/arm_survey.
+robot:
+  model: fr3/fr3.urdf
+  source: >-
+    torque and velocity: Franka Robotics, "Robot and interface specifications", Franka Research 3 (FR3)
+
+  # Both: https://frankarobotics.github.io/docs/robot_specifications.html
+  # (joint space limits). The same numbers are in franka_description's
+  # robots/fr3/joint_limits.yaml.
+  #
+  # The FR3's real speed limit falls near the ends of a joint's range.
+  # That is not modelled: these are the largest values.
+  #
+  # A published maximum: nothing says it can be sustained indefinitely.
+  # dry_friction_nm: zero, because no measured value is known.
+  joints:
+    - name: fr3_joint1
+      velocity_limit_rad_s: 2.62
+      torque_limit_nm: 87.0
+      dry_friction_nm: 0.0
+    - name: fr3_joint2
+      velocity_limit_rad_s: 2.62
+      torque_limit_nm: 87.0
+      dry_friction_nm: 0.0
+    - name: fr3_joint3
+      velocity_limit_rad_s: 2.62
+      torque_limit_nm: 87.0
+      dry_friction_nm: 0.0
+    - name: fr3_joint4
+      velocity_limit_rad_s: 2.62
+      torque_limit_nm: 87.0
+      dry_friction_nm: 0.0
+    - name: fr3_joint5
+      velocity_limit_rad_s: 5.26
+      torque_limit_nm: 12.0
+      dry_friction_nm: 0.0
+    - name: fr3_joint6
+      velocity_limit_rad_s: 4.18
+      torque_limit_nm: 12.0
+      dry_friction_nm: 0.0
+    - name: fr3_joint7
+      velocity_limit_rad_s: 5.26
+      torque_limit_nm: 12.0
+      dry_friction_nm: 0.0

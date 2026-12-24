@@ -1,0 +1,42 @@
+# Per-axis limits for the Franka Emika Robot (FER, Panda), in the format of
+# kuka_iiwa_limits.yaml. Used by tools/arm_survey.
+robot:
+  model: fer/fer.urdf
+  source: >-
+    torque and velocity: Franka Robotics, "Robot and interface specifications", Franka Emika Robot (FER, Panda)
+
+  # Both: https://frankarobotics.github.io/docs/robot_specifications.html
+  # (joint space limits). The same numbers are in franka_description's
+  # robots/fer/joint_limits.yaml.
+  #
+  # A published maximum: nothing says it can be sustained indefinitely.
+  # dry_friction_nm: zero, because no measured value is known.
+  joints:
+    - name: fer_joint1
+      velocity_limit_rad_s: 2.175
+      torque_limit_nm: 87.0
+      dry_friction_nm: 0.0
+    - name: fer_joint2
+      velocity_limit_rad_s: 2.175
+      torque_limit_nm: 87.0
+      dry_friction_nm: 0.0
+    - name: fer_joint3
+      velocity_limit_rad_s: 2.175
+      torque_limit_nm: 87.0
+      dry_friction_nm: 0.0
+    - name: fer_joint4
+      velocity_limit_rad_s: 2.175
+      torque_limit_nm: 87.0
+      dry_friction_nm: 0.0
+    - name: fer_joint5
+      velocity_limit_rad_s: 2.61
+      torque_limit_nm: 12.0
+      dry_friction_nm: 0.0
+    - name: fer_joint6
+      velocity_limit_rad_s: 2.61
+      torque_limit_nm: 12.0
+      dry_friction_nm: 0.0
+    - name: fer_joint7
+      velocity_limit_rad_s: 2.61
+      torque_limit_nm: 12.0
+      dry_friction_nm: 0.0
