@@ -10,6 +10,10 @@ for a 7-axis KUKA LBR iiwa 7 R800; it takes
 
 ![the demo running](ros/torque_aware_demo/results/rviz_demo.gif)
 
+*Recorded on 12 December 2026, before the plugin held torque and speed to
+their limits between the waypoints as well. It is here only to show the
+workflow; for the numbers, go by the figures and tables below.*
+
 ## Torque on one path, at 7 kg
 
 <picture>
