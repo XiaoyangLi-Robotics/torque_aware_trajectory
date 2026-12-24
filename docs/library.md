@@ -23,7 +23,9 @@ ros/          the ROS 2 and MoveIt 2 packages: torque_aware_trajectory_ros
 test/         the library's tests
 test/golden/  what the PyBullet prototype computes, recorded run by run;
               the C++ side is graded against these files
-tools/        the exporter that produced them, run against the prototype
+tools/        the exporter that produced them, run against the prototype;
+              and ur5_mujoco/, which compares the UR5's torques with
+              MuJoCo's, by hand and not in CI
 ```
 
 ## Building

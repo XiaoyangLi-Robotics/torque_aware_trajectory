@@ -339,9 +339,14 @@ const tat::RobotModel arm("my_arm.urdf", limits,
 > wrong pass.
 
 **What was checked, and what was not.** The KUKA's dynamics were compared
-with the PyBullet prototype's. The UR5's were not compared with another
-simulator: its torque is checked by hand calculation in one pose, and its
-timings against its limits. The acceleration limit of 60 rad/s^2 is the
+with the PyBullet prototype's. The UR5's were compared with MuJoCo's
+`mj_inverse`, in 500 random states empty and 500 with 3 kg: no joint's
+torque differed by more than 4.0e-13 Nm.
+[`tools/ur5_mujoco/compare.py`](tools/ur5_mujoco/compare.py) does that; it
+is run by hand, not in CI. Both sides read the same URDF, so it checks the
+calculation, not the masses and lengths in the file. The tests check the
+UR5's torque by hand calculation in one pose, and its timings against its
+limits. The acceleration limit of 60 rad/s^2 is the
 prototype's setting, not a figure for your arm: set
 `acceleration_limit_rad_s2` to what your controller accepts, among the
 plugin's parameters or, for the service, in
