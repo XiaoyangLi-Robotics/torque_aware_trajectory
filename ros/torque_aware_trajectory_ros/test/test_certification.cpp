@@ -946,6 +946,38 @@ TEST(ControllerRecheck, CertifiesTheMotionBetweenTheWaypoints) {
               100.0 * (after.trajectory.duration / before.trajectory.duration - 1.0));
 }
 
+/// The words for a refusal cover speed: between the points as the recheck
+/// left it, and at them.
+TEST(ControllerRecheck, SaysWhereARetimingIsTooFast) {
+  const Certification certification = certificationWith(realLimits());
+  tat::Certificate certificate = certification.fromPath(swingingPath(), 0.0);
+  ASSERT_TRUE(certificate.certified());
+  EXPECT_TRUE(certification.firstViolations(certificate).empty());
+
+  auto between = certificate;
+  between.controller->max_velocity_fraction = 1.02;
+  between.controller->first_over_speed =
+      tat::SpeedViolation{0.25, 2, -1.785, 1.75, 1.02};
+  EXPECT_FALSE(between.certified());
+  auto found = certification.firstViolations(between);
+  ASSERT_EQ(found.size(), 1u);
+  EXPECT_EQ(found[0].kind, "speed");
+  EXPECT_EQ(found[0].joint, "lbr_iiwa_joint_3");
+  EXPECT_EQ(found[0].time, 0.25);
+  EXPECT_NEAR(found[0].excess, 0.035, 1e-12);
+
+  auto at_points = certificate;
+  at_points.velocity_limits *= 0.5;
+  found = certification.firstViolations(at_points);
+  ASSERT_EQ(found.size(), 1u);
+  EXPECT_EQ(found[0].kind, "speed");
+  // The limit it was timed for, not the arm's.
+  const auto &names = certification.jointNames();
+  const auto axis = std::find(names.begin(), names.end(), found[0].joint) -
+                    names.begin();
+  EXPECT_DOUBLE_EQ(found[0].limit, at_points.velocity_limits(axis));
+}
+
 int main(int argc, char **argv) {
   rclcpp::init(argc, argv);
   ::testing::InitGoogleTest(&argc, argv);

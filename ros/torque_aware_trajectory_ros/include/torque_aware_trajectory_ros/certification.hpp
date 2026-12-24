@@ -114,7 +114,8 @@ class Certification {
     /// Then certify the motion joint_trajectory_controller will execute
     /// from the returned waypoints -- the quintic it fits between them,
     /// probed every 0.1 ms (tat::ControllerRecheck) -- and slow the whole
-    /// trajectory down until that is inside the limits as well.
+    /// trajectory down until that is inside the torque limits and the
+    /// velocity limits, the request's scaling included, as well.
     ///
     /// On here, off in the library, for the same reason as above. With
     /// it off, the zero this package reports is a zero at the
@@ -201,9 +202,10 @@ class Certification {
   Violations firstViolations(const tat::TorqueCertificate &torque,
                              const Eigen::VectorXd &times,
                              const Eigen::MatrixXd &velocities) const;
-  /// The first torque over a limit in a retiming, at its points or between
-  /// them. Without tolerance, like the retiming's own verdict, so empty
-  /// when that is a yes.
+  /// The first torque and the first speed over a limit in a retiming, at
+  /// its points or between them; speed against the limits it was timed
+  /// for, the request's scaling included. Without tolerance, like the
+  /// retiming's own verdict, so empty when that is a yes.
   Violations firstViolations(const tat::Certificate &retimed) const;
 
   /// Reorder columns of `values`, whose columns are named by

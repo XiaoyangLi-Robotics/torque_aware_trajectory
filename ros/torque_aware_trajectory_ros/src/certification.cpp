@@ -430,6 +430,10 @@ Certification::Violation torqueViolation(const tat::TorqueViolation &over,
                                          const std::string &joint) {
   return {"torque", over.time, joint, over.torque, over.limit, over.excess()};
 }
+Certification::Violation speedViolation(const tat::SpeedViolation &over,
+                                        const std::string &joint) {
+  return {"speed", over.time, joint, over.velocity, over.limit, over.excess()};
+}
 }  // namespace
 
 std::string Certification::Violation::describe() const {
@@ -475,15 +479,21 @@ Certification::Violations Certification::firstViolations(
         *over, joint_names_[static_cast<std::size_t>(over->axis)]));
   if (const auto over = tat::firstOverSpeed(times, velocities, limits_.velocity,
                                             parameters_.tolerance))
-    speeds.push_back({"speed", over->time,
-                      joint_names_[static_cast<std::size_t>(over->axis)],
-                      over->velocity, over->limit, over->excess()});
+    speeds.push_back(speedViolation(
+        *over, joint_names_[static_cast<std::size_t>(over->axis)]));
   return earliest(torques, speeds);
 }
 
 Certification::Violations Certification::firstViolations(
     const tat::Certificate &retimed) const {
   Violations found;
+  const auto addSpeed = [&](const std::optional<tat::SpeedViolation> &over) {
+    if (over)
+      found = earliest(
+          found,
+          {speedViolation(*over,
+                          joint_names_[static_cast<std::size_t>(over->axis)])});
+  };
   const auto add = [&](const std::vector<tat::TorqueCertificate> &checked) {
     for (const auto &torque : checked)
       if (const auto over = torque.firstOver())
@@ -493,7 +503,13 @@ Certification::Violations Certification::firstViolations(
                        joint_names_[static_cast<std::size_t>(over->axis)])});
   };
   add(retimed.torque);
-  if (retimed.controller) add(retimed.controller->torque);
+  addSpeed(tat::firstOverSpeed(retimed.trajectory.times,
+                               retimed.trajectory.velocities,
+                               retimed.velocity_limits));
+  if (retimed.controller) {
+    add(retimed.controller->torque);
+    addSpeed(retimed.controller->first_over_speed);
+  }
   return found;
 }
 

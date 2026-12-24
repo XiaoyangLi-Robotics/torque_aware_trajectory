@@ -53,6 +53,11 @@ struct SpeedViolation {
   double excess() const { return std::abs(velocity) - limit; }
 };
 
+/// The largest |velocity| / limit there is in it. Nothing in it is over
+/// its limit exactly when this is at most 1.
+double maxVelocityFraction(const Eigen::MatrixXd &velocities,
+                           const Eigen::VectorXd &limits);
+
 /// The same question about speed: the first sample at which an axis turns
 /// faster than its limit allows, and by how much.
 std::optional<SpeedViolation> firstOverSpeed(const Eigen::VectorXd &times,

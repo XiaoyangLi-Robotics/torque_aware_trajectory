@@ -27,6 +27,8 @@
 
 #include "torque_aware_trajectory_ros/srv/certify_trajectory.hpp"
 
+#include "over_speed_paths.hpp"
+
 namespace {
 
 using CertifyTrajectory = torque_aware_trajectory_ros::srv::CertifyTrajectory;
@@ -375,6 +377,32 @@ TEST(Service, SaysNothingIsExceededExactlyWhenItCertifies) {
     const auto response = service.ask(request);
     EXPECT_EQ(response.certified, passes) << response.message;
     EXPECT_EQ(response.first_violations.empty(), passes);
+  }
+}
+
+/// A retiming it certifies, sent back to be judged as given, passes.
+TEST(Service, StandsByTheRetimingItCertified) {
+  Service service(kukaUrdf(), limitsFile(kukaLimits()) + kukaBody());
+  ASSERT_TRUE(service.ready()) << service.log();
+  for (const auto &path : overSpeedPaths()) {
+    CertifyTrajectory::Request request;
+    request.payload_kg = path.payload_kg;
+    request.retime = true;
+    request.trajectory.joint_names = slowMove("lbr_iiwa_joint_").trajectory.joint_names;
+    for (const auto &waypoint : path.waypoints) {
+      trajectory_msgs::msg::JointTrajectoryPoint point;
+      point.positions = waypoint;
+      request.trajectory.points.push_back(point);
+    }
+    const auto timed = service.ask(request);
+    EXPECT_TRUE(timed.certified) << path.name << ": " << timed.message;
+    EXPECT_TRUE(timed.first_violations_retimed.empty());
+    EXPECT_GT(timed.max_velocity_fraction_retimed, 0.9) << path.name;
+    EXPECT_LE(timed.max_velocity_fraction_retimed, 1.0) << path.name;
+    request.trajectory = timed.retimed;
+    request.retime = false;
+    const auto judged = service.ask(request);
+    EXPECT_TRUE(judged.certified) << path.name << ": " << judged.message;
   }
 }
 

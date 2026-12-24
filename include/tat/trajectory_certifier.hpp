@@ -26,6 +26,12 @@ struct Certificate {
   /// One per arm the trajectory was certified against, in the order
   /// they were requested -- empty and at rated load, typically.
   std::vector<TorqueCertificate> torque;
+  /// The velocity limits it was timed for and is held to: the request's,
+  /// scaled down if the request said so.
+  Eigen::VectorXd velocity_limits;
+  /// The largest |velocity| / limit at the waypoints. Between them it is
+  /// controller->max_velocity_fraction.
+  double max_velocity_fraction = 0.0;
   /// How many times the torque recheck slowed the trajectory further.
   /// Zero means it was off, or had nothing to do.
   int torque_recheck_passes = 0;
@@ -47,12 +53,14 @@ struct Certificate {
   std::optional<CollisionChecker::TrajectoryCheck> collision;
 
   /// Certified means: it was parameterized, every arm it was checked
-  /// against stays inside its actuator limits, and the recheck, if one
-  /// ran, found the motion clear.
+  /// against stays inside its actuator limits, no axis turns faster than
+  /// `velocity_limits` allows, and the rechecks that ran found the motion
+  /// clear -- the controller's, of torque and speed both.
   bool certified() const {
     if (!parameterized || torque.empty()) return false;
     for (const auto &result : torque)
       if (!result.certified) return false;
+    if (!(max_velocity_fraction <= 1.0)) return false;
     if (controller && !controller->certified()) return false;
     return !collision.has_value() || collision->feasible;
   }
@@ -117,7 +125,8 @@ class TrajectoryCertifier {
     /// Then check the motion a controller would actually execute from
     /// the returned waypoints -- the quintic joint_trajectory_controller
     /// fits between them -- and stretch the whole trajectory until that
-    /// is inside every arm's limits too. See ControllerRecheck.
+    /// is inside every arm's torque limits and the velocity limits the
+    /// parameterization was given too. See ControllerRecheck.
     ///
     /// Off by default for the same reason as the torque recheck: the
     /// prototype does not do it, and the alignment tests compare

@@ -60,6 +60,6 @@
       # Then certify the motion joint_trajectory_controller interpolates
       # between the waypoints -- a quintic per segment, probed every
       # 0.1 ms -- and stretch the whole trajectory until that is inside
-      # the limits too. Off, only the waypoints are certified.
+      # the torque and velocity limits too. Off, only the waypoints are certified.
       controller_recheck: true
       controller_recheck_max_iterations: 8

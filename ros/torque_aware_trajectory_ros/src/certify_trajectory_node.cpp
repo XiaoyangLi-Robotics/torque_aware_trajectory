@@ -351,6 +351,10 @@ class CertifyTrajectoryNode {
         response.certified_retimed = certificate.certified();
         response.max_utilization_retimed =
             certificate.torque.front().max_utilization;
+        response.max_velocity_fraction_retimed = std::max(
+            certificate.max_velocity_fraction,
+            certificate.controller ? certificate.controller->max_velocity_fraction
+                                   : 0.0);
         response.duration_sec = certificate.trajectory.duration;
         response.duration_before_rescaling_sec =
             certificate.duration_before_rescaling;
@@ -365,7 +369,9 @@ class CertifyTrajectoryNode {
                    " s at " +
                    std::to_string(
                        certificate.torque.front().max_utilization) +
-                   " of limit";
+                   " of a torque limit at its points and " +
+                   std::to_string(response.max_velocity_fraction_retimed) +
+                   " of a velocity limit";
         const auto over = certification_.firstViolations(certificate);
         for (const auto &violation : over)
           message += ", not certified: first " + violation.describe();

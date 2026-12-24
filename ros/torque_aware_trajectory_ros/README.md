@@ -99,10 +99,11 @@ depends on what went in, and the `message` field always says which:
   retiming; with `retime` false as well, nothing was checked, so
   `certified` is false and the message says that.
 * **A retiming** is returned unless `retime` is false: the same path,
-  timed so the torque limits hold, sampled at the configured period.
-  With `controller_recheck` on, it is slowed down further until the
-  controller's quintic between its samples holds them too, so the
-  samples can be further apart than the period.
+  timed so the torque and velocity limits hold, sampled at the
+  configured period. With `controller_recheck` on, it is slowed down
+  further until the controller's quintic between its samples holds both
+  too, so the samples can be further apart than the period.
+  `certified_retimed` is about both.
 
 A request with a NaN or infinite number in it, the payload included, is
 rejected as a whole, and the node does not start on a parameter that is

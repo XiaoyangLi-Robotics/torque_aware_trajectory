@@ -41,6 +41,22 @@ std::optional<TorqueViolation> TorqueCertificate::firstOver(
   return first;
 }
 
+double maxVelocityFraction(const Eigen::MatrixXd &velocities,
+                           const Eigen::VectorXd &limits) {
+  if (velocities.cols() != limits.size())
+    throw std::invalid_argument("a velocity is needed for every axis");
+  requireFinite(velocities, "velocity");
+  if (!limits.allFinite() || (limits.array() <= 0.0).any())
+    throw std::invalid_argument(
+        "every velocity limit must be finite and strictly positive");
+  double largest = 0.0;
+  for (int axis = 0; axis < limits.size(); ++axis)
+    for (int row = 0; row < velocities.rows(); ++row)
+      largest = std::max(largest,
+                         std::abs(velocities(row, axis)) / limits(axis));
+  return largest;
+}
+
 std::optional<SpeedViolation> firstOverSpeed(const Eigen::VectorXd &times,
                                              const Eigen::MatrixXd &velocities,
                                              const Eigen::VectorXd &limits,

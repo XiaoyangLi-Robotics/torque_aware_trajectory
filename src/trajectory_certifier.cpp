@@ -92,6 +92,7 @@ Certificate TrajectoryCertifier::certify(const Request &request) {
   if (!timed.success) return certificate;
   certificate.parameterized = true;
   certificate.trajectory = timed.trajectory;
+  certificate.velocity_limits = options.velocity_limits;
   certificate.duration_before_torque_recheck = timed.trajectory.duration;
 
   std::vector<const RobotModel *> arms = request.certify_against;
@@ -166,7 +167,8 @@ Certificate TrajectoryCertifier::certify(const Request &request) {
   certificate.duration_before_controller_recheck = certificate.trajectory.duration;
   if (request.controller_recheck.enabled && !certificate.torque_limited_by_gravity) {
     ControllerRecheck::Result result =
-        request.controller_recheck.recheck.run(certificate.trajectory, arms);
+        request.controller_recheck.recheck.run(
+            certificate.trajectory, arms, options.velocity_limits);
     if (result.limited_by_gravity) {
       certificate.torque_limited_by_gravity = true;
       certificate.reason =
@@ -180,6 +182,9 @@ Certificate TrajectoryCertifier::certify(const Request &request) {
     result.trajectory = SampledTrajectory{};
     certificate.controller = std::move(result);
   }
+
+  certificate.max_velocity_fraction = maxVelocityFraction(
+      certificate.trajectory.velocities, options.velocity_limits);
 
   if (request.collision != nullptr)
     certificate.collision = request.collision->checkTrajectory(

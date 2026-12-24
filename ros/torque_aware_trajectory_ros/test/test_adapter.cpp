@@ -31,7 +31,11 @@
 #include <pluginlib/class_loader.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <srdfdom/model.h>
+#include <tat/controller_interpolation.hpp>
+#include <tat/torque_checker.hpp>
 #include <urdf_parser/urdf_parser.h>
+
+#include "over_speed_paths.hpp"
 
 namespace {
 
@@ -74,16 +78,16 @@ moveit::core::RobotModelPtr robotModel(bool other_arm = false) {
   return std::make_shared<moveit::core::RobotModel>(urdf, srdf);
 }
 
-/// A three-waypoint path with no timing at all, which is what a planner
+/// A path of a few waypoints with no timing at all, which is what a planner
 /// hands back.
 std::shared_ptr<robot_trajectory::RobotTrajectory> plannedPath(
-    const moveit::core::RobotModelPtr &model) {
+    const moveit::core::RobotModelPtr &model,
+    const std::vector<std::vector<double>> &waypoints = {
+        {0.0, 0.3, 0.0, -1.2, 0.0, 1.0, 0.0},
+        {0.4, 0.6, 0.0, -1.0, 0.0, 0.8, 0.0},
+        {0.8, 0.9, 0.0, -0.8, 0.0, 0.6, 0.0}}) {
   auto trajectory =
       std::make_shared<robot_trajectory::RobotTrajectory>(model, "manipulator");
-  const std::vector<std::vector<double>> waypoints = {
-      {0.0, 0.3, 0.0, -1.2, 0.0, 1.0, 0.0},
-      {0.4, 0.6, 0.0, -1.0, 0.0, 0.8, 0.0},
-      {0.8, 0.9, 0.0, -0.8, 0.0, 0.6, 0.0}};
   for (const auto &waypoint : waypoints) {
     moveit::core::RobotState state(model);
     state.setToDefaultValues();
@@ -258,6 +262,58 @@ TEST(Adapter, CountsAToolFixedToTheArmAndAnyPayload) {
     EXPECT_GT(duration(withTool(urdfText()), 0.0), bare) << inertia;
     EXPECT_GT(duration(urdfText(), 6.5), bare) << inertia;
   }
+}
+
+/// Between the waypoints it hands back too, at full speed and at the half
+/// the request asked for. The controller's interpolation is the library's
+/// copy, which the demo package holds to the controller's own code.
+TEST(Adapter, StaysInsideTheVelocityLimitsBetweenTheWaypoints) {
+  const auto model = robotModel();
+  const Eigen::VectorXd limits =
+      (Eigen::VectorXd(7) << 1.71, 1.71, 1.75, 2.27, 2.44, 3.14, 3.14).finished();
+  for (const auto &path : overSpeedPaths())
+    for (const double factor : {1.0, 0.5}) {
+      Loader loader;
+      auto adapter = loader.load();
+      adapter->initialize(configuredNode(path.payload_kg), "");
+      planning_interface::MotionPlanRequest request;
+      request.group_name = "manipulator";
+      request.max_velocity_scaling_factor = factor;
+      request.max_acceleration_scaling_factor = 1.0;
+      planning_interface::MotionPlanResponse response;
+      response.trajectory = plannedPath(model, path.waypoints);
+      response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+      adapter->adapt(planning_scene::PlanningSceneConstPtr(), request, response);
+      EXPECT_EQ(response.error_code.val,
+                moveit_msgs::msg::MoveItErrorCodes::SUCCESS);
+
+      const auto &timed = *response.trajectory;
+      const int rows = static_cast<int>(timed.getWayPointCount());
+      tat::SampledTrajectory w;
+      w.times.resize(rows);
+      w.positions.resize(rows, 7);
+      w.velocities.resize(rows, 7);
+      w.accelerations.resize(rows, 7);
+      for (int row = 0; row < rows; ++row) {
+        w.times(row) = timed.getWayPointDurationFromStart(row);
+        std::vector<double> q, v, a;
+        timed.getWayPoint(row).copyJointGroupPositions("manipulator", q);
+        timed.getWayPoint(row).copyJointGroupVelocities("manipulator", v);
+        timed.getWayPoint(row).copyJointGroupAccelerations("manipulator", a);
+        for (int axis = 0; axis < 7; ++axis) {
+          w.positions(row, axis) = q[axis];
+          w.velocities(row, axis) = v[axis];
+          w.accelerations(row, axis) = a[axis];
+        }
+      }
+      w.duration = w.times(rows - 1);
+      const auto motion =
+          tat::controllerMotion(w, tat::probesFor(w, tat::Probing{2e-5, false}));
+      const auto over =
+          tat::firstOverSpeed(motion.times, motion.velocities, factor * limits);
+      EXPECT_FALSE(over) << path.name << " at " << factor << ": axis "
+                         << over->axis + 1 << " at " << over->utilization;
+    }
 }
 
 /// MoveIt has no field for it, so the plugin says it in the log: when,

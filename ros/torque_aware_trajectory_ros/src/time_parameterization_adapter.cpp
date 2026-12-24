@@ -199,10 +199,22 @@ class TorqueAwareTimeParameterization
           certificate.controller->torque.front();
       fail(response,
            "the motion a controller would interpolate between the waypoints "
-           "is still over an actuator limit after " +
+           "is still over a limit after " +
                std::to_string(certificate.controller->passes) +
                " stretch(es): " + std::to_string(100.0 * between.max_utilization) +
-               "% of a limit" + where);
+               "% of a torque limit and " +
+               std::to_string(100.0 *
+                              certificate.controller->max_velocity_fraction) +
+               "% of a velocity limit" + where);
+      return;
+    }
+    // Whatever is left, the waypoints' own speed for one. The verdict is
+    // the certificate's, not this function's list of reasons.
+    if (!certificate.certified()) {
+      fail(response, "the retiming is not certified: its waypoints reach " +
+                         std::to_string(100.0 *
+                                        certificate.max_velocity_fraction) +
+                         "% of a velocity limit" + where);
       return;
     }
     RCLCPP_INFO(*logger_,
@@ -224,7 +236,7 @@ class TorqueAwareTimeParameterization
       RCLCPP_INFO(*logger_,
                   "  the controller recheck stretched it from %.3f s by "
                   "%.2f%%: between the waypoints, the quintic a controller "
-                  "fits went over a torque limit",
+                  "fits went over a torque or a velocity limit",
                   certificate.duration_before_controller_recheck,
                   100.0 * (certificate.controller->scale - 1.0));
     if (scaling.velocity < 1.0 || scaling.acceleration < 1.0)

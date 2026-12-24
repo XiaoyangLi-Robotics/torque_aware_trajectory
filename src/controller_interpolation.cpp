@@ -292,7 +292,8 @@ SampledTrajectory stretched(const SampledTrajectory &w, double scale) {
 
 ControllerRecheck::Result ControllerRecheck::run(
     const SampledTrajectory &waypoints,
-    const std::vector<const RobotModel *> &arms) const {
+    const std::vector<const RobotModel *> &arms,
+    const Eigen::VectorXd &velocity_limits) const {
   if (arms.empty()) throw std::invalid_argument("no arm to check the motion against");
   if (stages.empty()) throw std::invalid_argument("the controller recheck needs a probing stage");
   if (max_iterations < 1) throw std::invalid_argument("the controller recheck needs at least one iteration");
@@ -305,7 +306,12 @@ ControllerRecheck::Result ControllerRecheck::run(
       const Probes probes = probesFor(result.trajectory, stages[stage]);
       const SampledTrajectory motion = controllerMotion(result.trajectory, probes);
       result.torque.clear();
-      double wanted = 1.0;
+      result.max_velocity_fraction =
+          maxVelocityFraction(motion.velocities, velocity_limits);
+      result.first_over_speed =
+          firstOverSpeed(motion.times, motion.velocities, velocity_limits);
+      // Velocity divides by the stretch, so this one needs no solving.
+      double wanted = std::max(1.0, result.max_velocity_fraction);
       for (const RobotModel *arm : arms) {
         result.torque.push_back(TorqueChecker(*arm).check(motion));
         if (result.torque.back().certified) continue;

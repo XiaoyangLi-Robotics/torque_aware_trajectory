@@ -89,8 +89,11 @@ float64 payload_max_kg
 bool retimed_available
 bool certified_retimed
 float64 max_utilization_retimed
-# The same for a retiming that is not certified, with times in `retimed`.
-# Torque only, which is what a retiming is judged by.
+# The largest share of a velocity limit in the retiming, over its points
+# and, when the node's controller_recheck is on, between them.
+float64 max_velocity_fraction_retimed
+# Where a retiming that is not certified first goes over, as
+# first_violations, with times in `retimed`.
 LimitViolation[] first_violations_retimed
 float64 duration_sec
 # How long the solver's own answer lasts before the rescaling loop

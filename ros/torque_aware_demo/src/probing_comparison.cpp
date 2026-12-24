@@ -304,7 +304,7 @@ int main(int argc, char **argv) {
             tat::ControllerRecheck recheck;
             recheck.stages = strategy.stages;
             const auto started = std::chrono::steady_clock::now();
-            const auto result = recheck.run(base, {&arm});
+            const auto result = recheck.run(base, {&arm}, arm.limits().velocity);
             const double recheck_seconds = seconds(started);
             const Samples out = fromLibrary(result.trajectory);
             const auto judge = [&](int64_t step) {

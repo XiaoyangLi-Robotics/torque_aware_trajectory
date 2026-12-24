@@ -110,7 +110,7 @@ SampledTrajectory stretched(const SampledTrajectory &waypoints, double scale);
 
 /// Slow a trajectory down until the motion a controller would execute
 /// from it -- not just its waypoints -- stays inside every arm's torque
-/// limits.
+/// limits and the velocity limits.
 struct ControllerRecheck {
   /// Probing stages, run in order. Each one stretches the trajectory
   /// until its own probes are inside, and the next starts from there.
@@ -130,9 +130,10 @@ struct ControllerRecheck {
   /// still peaks over the limit.
   std::vector<Probing> stages{Probing{1e-4, false}};
   /// Per stage. Each pass solves tau(s) = g + (tau - g) / s^2 for the
-  /// stretch that would bring the worst probe to its limit; the probes
-  /// on the grid move when time stretches, so another pass may be
-  /// needed.
+  /// stretch that would bring the worst torque to its limit, takes the
+  /// largest |velocity| / limit as the one speed needs, and applies the
+  /// larger; the probes on the grid move when time stretches, so another
+  /// pass may be needed.
   int max_iterations = 8;
   /// On top of each solved stretch, as the waypoint recheck does.
   double margin = 1.001;
@@ -147,17 +148,26 @@ struct ControllerRecheck {
     bool limited_by_gravity = false;
     /// One per arm, on the last stage's probes of the final trajectory.
     std::vector<TorqueCertificate> torque;
+    /// The largest |velocity| / limit on the same probes, and the first of
+    /// them over a limit, if one is.
+    double max_velocity_fraction = 0.0;
+    std::optional<SpeedViolation> first_over_speed;
     int probes = 0;
+    /// Torque and speed both, on those probes.
     bool certified() const {
       if (limited_by_gravity || torque.empty()) return false;
+      if (!(max_velocity_fraction <= 1.0)) return false;
       for (const auto &result : torque)
         if (!result.certified) return false;
       return true;
     }
   };
 
+  /// `velocity_limits` is the arm's, or less if less was asked for: a
+  /// request at half speed is held to half the limits.
   Result run(const SampledTrajectory &waypoints,
-             const std::vector<const RobotModel *> &arms) const;
+             const std::vector<const RobotModel *> &arms,
+             const Eigen::VectorXd &velocity_limits) const;
 };
 
 }  // namespace tat

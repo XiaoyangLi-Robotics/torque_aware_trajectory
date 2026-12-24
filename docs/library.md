@@ -79,7 +79,7 @@ is one reason; two more are specific to this code:
 
 `ci/test.sh` runs all of them.
 
-`ctest` runs fourteen in the library, and `colcon test` another 87 cases
+`ctest` runs fourteen in the library, and `colcon test` another 90 cases
 in the wrapper package, ten of them launching its launch file, and 11 in
 the demo package. Three of the demo's
 are built only where `joint_trajectory_controller` is installed, which
@@ -100,7 +100,7 @@ a violation is said to begin, and one the payloads a motion allows:
 | `collision` | 4800 recorded link-to-obstacle distances |
 | `feasibility` | the rules the 180 trials never reached: joint limits, self-collision, and the safety distance |
 | `torque_recheck` | off unless asked for; on 40 loaded trials it leaves none over the limit, never shortens a trajectory and leaves the ones already inside untouched; and it refuses, without iterating, a path that gravity alone overloads |
-| `controller_interpolation` | the controller's quintic meets every waypoint, the probes find its acceleration peaks, and stretching time scales it exactly; the cubic and the straight line it uses when waypoints carry less are chosen as it chooses them; the controller recheck is off unless asked for, and on 40 loaded trials it leaves the motion between the waypoints inside the limits on a 0.02 ms scan, never shortens anything, and refuses what gravity alone overloads |
+| `controller_interpolation` | the controller's quintic meets every waypoint, the probes find its acceleration peaks, and stretching time scales it exactly; the cubic and the straight line it uses when waypoints carry less are chosen as it chooses them; the controller recheck is off unless asked for, and on 40 loaded trials it leaves the motion between the waypoints inside the torque limits on a 0.02 ms scan, never shortens anything, and refuses what gravity alone overloads; the four of ninety retimings that used to be too fast between their waypoints are inside the velocity limits too, scaled-down limits are held to as well, and what is left too fast is not certified |
 | `limits` | limits reach the joint they name whatever order they come in, and are refused when a name is missing, extra, repeated or absent, or a number or the source is left out; only revolute joints with a range are accepted |
 | `refusals` | NaN and infinity are refused wherever a number comes in -- limits, payload, centre of mass, inertias, times, positions, velocities, accelerations, settings -- and as a torque; waypoint times have to increase |
 | `payload` | a payload hangs on a link the arm has, and ends up in the right place when that link is away from its joint and turned against it; torque is linear in its mass, and within 1e-10 Nm of what the URDF parser makes of the same load written into the URDF; a 5 kg tool in the URDF is the same as that tool carried, with and without an inertia file; inertias that are missing, negative, impossible or another arm's are refused |
@@ -134,7 +134,7 @@ exactly on it, which is inside -- with PyBullet's verdict on each.
 | `tat::TimeParameterizer` | the solve: velocity, acceleration and torque constraints, Seidel, then the rescaling |
 | `tat::TorqueChecker` | does this trajectory stay inside the actuator limits -- empty, loaded, or both -- and if not, when, on which axis and by how much it first goes over |
 | `tat::payloadRange` | the payloads a trajectory passes with on the timing it has, from smallest to largest |
-| `tat::ControllerRecheck` | the motion `joint_trajectory_controller` interpolates between the waypoints, probed every 0.1 ms, and the stretch that puts it inside the limits |
+| `tat::ControllerRecheck` | the motion `joint_trajectory_controller` interpolates between the waypoints, probed every 0.1 ms, and the stretch that puts it inside the torque and velocity limits |
 | `tat::CollisionChecker` | distance to the obstacles, and the trajectory-level recheck |
 | `tat::TrajectoryCertifier` | all of it, from the planner's path to a verdict |
 

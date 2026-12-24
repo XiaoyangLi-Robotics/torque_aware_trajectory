@@ -15,5 +15,6 @@ string joint
 float64 value
 float64 limit
 # How far past the limit: the size of value, less limit. The limit is the
-# published one, whatever the node's tolerance is.
+# published one, whatever the node's tolerance is; the plugin's speed
+# limit is scaled by the request's max_velocity_scaling_factor.
 float64 excess

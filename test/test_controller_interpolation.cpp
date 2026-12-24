@@ -218,20 +218,191 @@ TEST(ControllerRecheck, RefusesWhatSlowingDownCannotFix) {
       repoFile("config/kuka_iiwa_pybullet_inertia.yaml"));
   const auto w = waypointsFor(loadedRequests(loaded, 1).front());
   tat::ControllerRecheck recheck;
-  const auto result = recheck.run(w, {&underpowered});
+  const auto result = recheck.run(w, {&underpowered}, kuka.velocity);
   EXPECT_TRUE(result.limited_by_gravity);
   EXPECT_FALSE(result.certified());
   EXPECT_DOUBLE_EQ(result.scale, 1.0);
   EXPECT_DOUBLE_EQ(result.trajectory.duration, w.duration);
 }
 
+namespace {
+
+/// The largest |velocity| / limit on a scan every 0.02 ms, and torque's.
+struct Peaks {
+  double speed = 0.0, torque = 0.0;
+};
+Peaks peaksOf(const tat::RobotModel &model, const tat::SampledTrajectory &w,
+              const Eigen::VectorXd &velocity_limits) {
+  const auto motion = tat::controllerMotion(w, tat::probesFor(w, tat::Probing{2e-5, false}));
+  Peaks peaks;
+  peaks.torque = worstUtilization(model, motion);
+  for (int row = 0; row < motion.velocities.rows(); ++row)
+    peaks.speed = std::max(peaks.speed, motion.velocities.row(row)
+                                            .transpose()
+                                            .cwiseAbs()
+                                            .cwiseQuotient(velocity_limits)
+                                            .maxCoeff());
+  return peaks;
+}
+
+/// Timed as the ROS wrapper times a path, but for the controller recheck.
+tat::TrajectoryCertifier::Request asTheWrapper(const std::string &file,
+                                               const tat::RobotModel &model) {
+  tat::TrajectoryCertifier::Request request;
+  request.waypoints =
+      tat_test::toMatrix(tat_test::readJson(file).at("parameterization").at("path"));
+  request.parameterization.velocity_limits = model.limits().velocity;
+  request.parameterization.acceleration_limits = Eigen::VectorXd::Constant(kDof, 60.0);
+  request.parameterization.torque_model = &model;
+  request.parameterization.sample_period = 0.02;
+  request.torque_recheck.enabled = true;
+  return request;
+}
+
+/// The four of ninety retimings that came back certified and were too fast
+/// between their waypoints, by up to 1.2 %, while the recheck looked at
+/// torque alone.
+struct TooFast {
+  const char *file;
+  double payload;
+};
+constexpr TooFast kTooFast[] = {
+    {"trajectories/large_box/constrained_empty/trial_0016.json", 0.0},
+    {"trajectories/single_box/baseline/trial_0018.json", 0.0},
+    {"trajectories/large_box/constrained_empty/trial_0004.json", 2.0},
+    {"trajectories/single_box/constrained_empty/trial_0010.json", 0.0}};
+
+}  // namespace
+
+TEST(ControllerRecheck, KeepsTheControllersMotionInsideTheVelocityLimits) {
+  for (const auto &[file, payload] : kTooFast) {
+    const tat::RobotModel model = arm(payload);
+    const Eigen::VectorXd &limits = model.limits().velocity;
+    auto request = asTheWrapper(file, model);
+    const auto before = tat::TrajectoryCertifier::certify(request);
+    EXPECT_GT(peaksOf(model, before.trajectory, limits).speed, 1.0)
+        << file << ": nothing to fix, so this shows nothing";
+    request.controller_recheck.enabled = true;
+    const auto after = tat::TrajectoryCertifier::certify(request);
+    const Peaks peaks = peaksOf(model, after.trajectory, limits);
+    EXPECT_LE(peaks.speed, 1.0) << file;
+    EXPECT_LE(peaks.torque, 1.0) << file;
+    EXPECT_TRUE(after.certified()) << file;
+    EXPECT_GT(after.controller->scale, 1.0) << file;
+    // By what it was over and the margin, and not by more.
+    EXPECT_LT(after.trajectory.duration, 1.015 * before.trajectory.duration) << file;
+    EXPECT_NEAR(after.controller->max_velocity_fraction, peaks.speed, 1e-4) << file;
+    EXPECT_LE(after.max_velocity_fraction, after.controller->max_velocity_fraction);
+    EXPECT_GT(after.max_velocity_fraction, 0.5);
+  }
+}
+
+/// The limits a request scaled down are the ones that count.
+TEST(ControllerRecheck, HoldsTheMotionToTheVelocityLimitsOfTheRequest) {
+  int too_fast = 0;
+  for (const double factor : {0.7, 0.4}) {
+    for (const auto &trial : kTooFast) {
+      const tat::RobotModel model = arm(trial.payload);
+      auto request = asTheWrapper(trial.file, model);
+      request.parameterization.velocity_limits *= factor;
+      const Eigen::VectorXd limits = request.parameterization.velocity_limits;
+      too_fast += peaksOf(model, tat::TrajectoryCertifier::certify(request).trajectory,
+                          limits).speed > 1.0;
+      request.controller_recheck.enabled = true;
+      const auto after = tat::TrajectoryCertifier::certify(request);
+      EXPECT_LE(peaksOf(model, after.trajectory, limits).speed, 1.0) << trial.file;
+      EXPECT_TRUE(after.certified());
+      EXPECT_EQ(after.velocity_limits, limits);
+    }
+  }
+  EXPECT_GT(too_fast, 0) << "nothing to fix, so this shows nothing";
+}
+
+/// Each pass stretches by the larger of what torque and what speed need.
+TEST(ControllerRecheck, TakesTheLargerOfTheTwoStretches) {
+  const tat::RobotModel loaded = arm(7.0);
+  const tat::ControllerRecheck recheck;
+  const Eigen::VectorXd limits = loaded.limits().velocity;
+  int torque_bound = 0;
+  for (const auto &request : loadedRequests(loaded, 12)) {
+    const auto w = waypointsFor(request);
+    // Limits nothing comes near: torque alone decides.
+    const auto by_torque = recheck.run(w, {&loaded}, 100.0 * limits);
+    if (by_torque.scale == 1.0) continue;
+    ++torque_bound;
+    const double fastest = peaksOf(loaded, w, limits).speed;
+    // Too fast by less than torque asks for: the same bits as before.
+    const auto torque_wins =
+        recheck.run(w, {&loaded}, limits * fastest / std::sqrt(by_torque.scale));
+    if (by_torque.passes == 1) EXPECT_EQ(torque_wins.scale, by_torque.scale);
+    // Too fast by more: speed's, and the margin once.
+    const double needed = by_torque.scale * 1.5;
+    const auto speed_wins = recheck.run(w, {&loaded}, limits * fastest / needed);
+    EXPECT_NEAR(speed_wins.scale, needed * recheck.margin, 1e-3 * needed);
+    EXPECT_TRUE(speed_wins.certified());
+  }
+  EXPECT_GT(torque_bound, 3);
+}
+
+/// Out of passes and still too fast is not certified, whatever torque says.
+/// Without a margin one stretch brings the worst probe to its limit and the
+/// probes, having moved, find a little more next to it.
+TEST(ControllerRecheck, DoesNotCertifyWhatItLeavesTooFast) {
+  tat::ControllerRecheck recheck;
+  recheck.max_iterations = 1;
+  recheck.margin = 1.0;
+  recheck.stages = {tat::Probing{3e-3, false}};
+  int left_too_fast = 0;
+  const tat::RobotModel model = arm(0.0);
+  for (const auto &trial : kTooFast)
+    for (const double factor : {0.95, 0.9, 0.85, 0.8, 0.75, 0.7}) {
+      const auto w = tat::TrajectoryCertifier::certify(asTheWrapper(trial.file, model)).trajectory;
+      const auto result = recheck.run(w, {&model}, factor * model.limits().velocity);
+      EXPECT_EQ(result.first_over_speed.has_value(), result.max_velocity_fraction > 1.0);
+      if (!(result.max_velocity_fraction > 1.0) || !result.torque.front().certified) continue;
+      ++left_too_fast;
+      EXPECT_FALSE(result.certified());
+      EXPECT_GT(result.first_over_speed->excess(), 0.0);
+      tat::Certificate certificate;
+      certificate.parameterized = true;
+      certificate.torque = result.torque;
+      certificate.controller = result;
+      EXPECT_FALSE(certificate.certified());
+    }
+  EXPECT_GT(left_too_fast, 0) << "nothing was left over, so this shows nothing";
+}
+
+/// And the waypoints count as well when nothing looks between them.
+TEST(ControllerRecheck, IsNotNeededForTheWaypointsSpeedToCount) {
+  const tat::RobotModel model = arm(0.0);
+  auto certificate =
+      tat::TrajectoryCertifier::certify(asTheWrapper(kTooFast[0].file, model));
+  ASSERT_FALSE(certificate.controller);
+  EXPECT_TRUE(certificate.certified());
+  EXPECT_NEAR(certificate.max_velocity_fraction,
+              certificate.trajectory.velocities.cwiseAbs()
+                  .cwiseQuotient(certificate.velocity_limits.transpose().replicate(
+                      certificate.trajectory.velocities.rows(), 1))
+                  .maxCoeff(),
+              1e-12);
+  certificate.max_velocity_fraction = 1.0001;
+  EXPECT_FALSE(certificate.certified());
+}
+
 TEST(ControllerRecheck, RejectsNonsense) {
   const tat::RobotModel loaded = arm(7.0);
   const auto w = waypointsFor(loadedRequests(loaded, 1).front());
   tat::ControllerRecheck recheck;
-  EXPECT_THROW(recheck.run(w, {}), std::invalid_argument);
+  const Eigen::VectorXd limits = loaded.limits().velocity;
+  EXPECT_THROW(recheck.run(w, {}, limits), std::invalid_argument);
+  EXPECT_THROW(recheck.run(w, {&loaded}, limits.head(6)), std::invalid_argument);
+  for (const double bad : {0.0, -1.0, std::nan("")}) {
+    Eigen::VectorXd wrong = limits;
+    wrong(3) = bad;
+    EXPECT_THROW(recheck.run(w, {&loaded}, wrong), std::invalid_argument) << bad;
+  }
   recheck.stages.clear();
-  EXPECT_THROW(recheck.run(w, {&loaded}), std::invalid_argument);
+  EXPECT_THROW(recheck.run(w, {&loaded}, limits), std::invalid_argument);
   EXPECT_THROW(tat::stretched(w, 0.0), std::invalid_argument);
   EXPECT_THROW(tat::probesFor(w, tat::Probing{-1.0, false}), std::invalid_argument);
 }

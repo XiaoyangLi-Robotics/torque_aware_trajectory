@@ -50,7 +50,7 @@
     # Certify the motion joint_trajectory_controller executes, not only
     # the points: a retiming is slowed down until the controller's
     # interpolation between its points, probed every 0.1 ms, is inside
-    # the limits, and a trajectory sent for judgement is judged on that
+    # the torque and the velocity limits, and a trajectory sent for judgement is judged on that
     # interpolation as well. Off, the verdict holds at the points only.
     controller_recheck: true
     controller_recheck_max_iterations: 8
