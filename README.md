@@ -4,7 +4,7 @@
 
 A MoveIt 2 time-parameterization plugin, on a ROS-free C++17 core,
 that times a planned path so no axis of a 7-axis arm is asked for more
-torque than it can deliver, under payload.
+torque than it can deliver, or for more speed, under payload.
 
 ![the demo running](ros/torque_aware_demo/results/rviz_demo.gif)
 
@@ -12,11 +12,13 @@ torque than it can deliver, under payload.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="ros/torque_aware_demo/results/headline_large_box_7kg_dark.png">
-  <img alt="Highest axis torque as a percentage of its limit, against time, on one path at 7 kg, as joint_trajectory_controller executes it: MoveIt TOTG peaks at 362 % and finishes in 1.03 s; this plugin peaks at 99.5 % and finishes in 1.16 s." src="ros/torque_aware_demo/results/headline_large_box_7kg_light.png">
+  <img alt="Highest axis torque as a percentage of its limit, against time, on one path at 7 kg, as joint_trajectory_controller executes it: MoveIt TOTG peaks at 201 % and finishes in 1.21 s; this plugin peaks at 94.5 % and finishes in 1.36 s." src="ros/torque_aware_demo/results/headline_large_box_7kg_light.png">
 </picture>
 
-On the same planned path, MoveIt's TOTG asks one axis for 362 % of its
-torque limit; this plugin stays under 100 % and arrives 0.13 s later.
+On the same planned path, MoveIt's TOTG asks one axis for 201 % of its
+torque limit; this plugin stays under 100 % and arrives 0.16 s later.
+In speed, TOTG peaks at 102.7 % of an axis's limit and this plugin at
+95.8 %.
 Both curves are the motion `joint_trajectory_controller` executes from
 each method's waypoints: its interpolation between them, every 1 ms and
 at every waypoint.
@@ -30,81 +32,99 @@ the same seed, so this is a fresh plan of that query, and its path is
 recorded beside the curves in
 [`results/curves_executed/`](ros/torque_aware_demo/results/curves_executed/).
 Each curve is the highest of the seven axes' utilizations at each
-instant. [docs/results.md](docs/results.md#full-torque-curves) has every
+instant. The figure here before was another plan of the same query, at
+362 % against 99.5 %. The plugin's curve in it was itself 1.1 % over a
+speed limit, which nothing checked then. [docs/results.md](docs/results.md#full-torque-curves) has every
 axis, unloaded and at 7 kg, for all three scenes.
 
 ## Results
 
 The same sixty OMPL paths were timed both ways, from identical
-velocity, acceleration and torque limits, at a 7 kg payload. Each
-result was judged on the motion `joint_trajectory_controller` executes
-from it: the controller's own interpolation code, release 4.43.1, run
-between the delivered waypoints every 1 ms and at every waypoint. The
-sweep was run five times:
+velocity and acceleration limits, at a 7 kg payload. Each result was
+judged on the motion `joint_trajectory_controller` executes from it:
+the controller's own interpolation code, release 4.43.1, run between
+the delivered waypoints every 1 ms and at every waypoint. Both methods
+are held to the same published torque and velocity limits, with no
+tolerance. The sweep was run five times:
 
-| run | TOTG over the limit | TOTG worst | ours over the limit | ours worst | median ours / TOTG duration |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 59 of 60 | 4.624x | 0 of 60 | 0.9992x | 1.133 |
-| 2 | 59 of 60 | 4.676x | 0 of 60 | 0.9992x | 1.161 |
-| 3 | 59 of 60 | 5.377x | 0 of 60 | 0.9991x | 1.167 |
-| 4 | 59 of 60 | 4.783x | 0 of 60 | 0.9988x | 1.166 |
-| 5 | 59 of 60 | 4.810x | 0 of 60 | 0.9990x | 1.166 |
+| run | TOTG over torque | worst | TOTG over speed | worst | ours over torque | worst | ours over speed | worst | median ours / TOTG duration |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 59 of 60 | 5.160x | 59 of 60 | 1.036x | 0 of 60 | 0.9992x | 0 of 60 | 0.9990x | 1.165 |
+| 2 | 59 of 60 | 4.604x | 60 of 60 | 1.037x | 0 of 60 | 0.9992x | 0 of 60 | 0.9990x | 1.138 |
+| 3 | 59 of 60 | 5.413x | 58 of 60 | 1.043x | 0 of 60 | 0.9989x | 0 of 60 | 0.9990x | 1.143 |
+| 4 | 59 of 60 | 5.211x | 60 of 60 | 1.040x | 0 of 60 | 0.9998x | 0 of 60 | 0.9990x | 1.165 |
+| 5 | 59 of 60 | 4.807x | 59 of 60 | 1.034x | 0 of 60 | 0.9989x | 0 of 60 | 0.9990x | 1.143 |
 
-"Worst" is the highest required torque found, as a multiple of that
-axis's limit. These are the tuning set's replans in
-[the derating comparison](docs/derating_controller_results.md#exploratory-the-tuning-set-replanned).
-Judged only at the 20 ms samples, as this table was before the fix
-below, TOTG was over on 57 to 58 of 60 and the plugin on none, at a
-median 1.077 to 1.099 times TOTG's duration; see
-[docs/results.md](docs/results.md).
+"Worst" is the highest value found, as a multiple of that axis's limit.
+TOTG's speed excess is small, at most 4.3 %, and all of it is between
+its waypoints: at the waypoints themselves it never exceeds a velocity
+limit.
+
+**What changed from the previous version of this table.** It judged
+torque alone, and the plugin did not check its own speed between the
+waypoints; it was up to 1.6 % too fast on some recorded paths. It now
+slows those down. The torque columns say what they said: TOTG over on
+59 of 60 at up to 4.6x to 5.4x, the plugin on none. The median duration
+ratio was 1.133 to 1.167 and is 1.138 to 1.165. The paths are new plans
+in every run, so that difference is mostly planning; what the fix itself
+costs, on identical paths, is in
+[docs/torque_and_speed_results.md](docs/torque_and_speed_results.md#what-the-fix-changed-on-identical-paths).
 
 ### Against TOTG with its acceleration derated
 
 A fairer opponent than stock TOTG is TOTG with its acceleration turned
 down until the arm stops exceeding its limits. The derating factors
-were fitted on the sixty queries above (the tuning set), at 7 kg, under
-the same check as above: one global factor, k = 0.083, and, separately,
-one per axis. They were then frozen and tested on sixty **new**
-challenging queries (the test set), generated by the prototype's own
-rule with a different seed. The two sets do not overlap. The
-hypotheses, the decision rules and the tuning procedure were
+were fitted on the sixty queries above (the tuning set), at 7 kg, on
+torque: one global factor, k = 0.083, and, separately, one per axis.
+They were then frozen and tested on sixty **new** challenging queries
+(the test set), generated by the prototype's own rule with a different
+seed. The two sets do not overlap. The hypotheses, the decision rules
+and the tuning procedure were
 [pre-registered in a commit of their
 own](https://github.com/XiaoyangLi-Robotics/torque_aware_trajectory/commit/9cc327e3ecee9499e1746d6d6d7070a8e45ad713),
-before any derated timing had been judged this way.
+before any derated timing had been judged this way. This table is a
+rerun with the same frozen factors and speed added to what is judged;
+that addition was not pre-registered.
 
 On the test set, five runs, each cell the range across the runs.
 Duration is the median, over the sixty queries, of each method's
 duration divided by stock TOTG's on the same path:
 
-| payload | method | over the limit | worst | duration / TOTG |
-| --- | --- | --- | --- | --- |
-| 7 kg | MoveIt TOTG | 60 of 60 | 4.6396x to 5.6497x | 1 |
-| 7 kg | TOTG, global derating | 0 to 1 of 60 | 0.8866x to 1.0310x | 1.557 to 1.635 |
-| 7 kg | TOTG, per-axis derating | 0 to 3 of 60 | 0.9814x to 1.2813x | 1.328 to 1.388 |
-| 7 kg | this plugin | **0 of 60** | 0.9988x to 0.9990x | 1.143 to 1.150 |
-| 0 kg | MoveIt TOTG | 25 to 29 of 60 | 1.7045x to 1.8444x | 1 |
-| 0 kg | TOTG, global derating | 0 of 60 | 0.3757x to 0.4222x | 1.557 to 1.635 |
-| 0 kg | TOTG, per-axis derating | 0 of 60 | 0.4116x to 0.4350x | 1.328 to 1.388 |
-| 0 kg | this plugin | **0 of 60** | 0.9986x to 0.9999x | 1.045 to 1.048 |
+| payload | method | over torque | worst | over speed | worst | duration / TOTG |
+| --- | --- | --- | --- | --- | --- | --- |
+| 7 kg | MoveIt TOTG | 59 to 60 of 60 | 5.0113x to 5.9902x | 59 to 60 of 60 | 1.0398x to 1.0544x | 1 |
+| 7 kg | TOTG, global derating | 0 of 60 | 0.8803x to 0.9539x | 51 to 57 of 60 | 1.0032x to 1.0033x | 1.557 to 1.640 |
+| 7 kg | TOTG, per-axis derating | 1 to 4 of 60 | 1.0005x to 1.4876x | 53 to 57 of 60 | 1.0093x to 1.0191x | 1.351 to 1.419 |
+| 7 kg | this plugin | **0 of 60** | 0.9988x to 0.9992x | **0 of 60** | 0.9990x to 0.9994x | 1.112 to 1.150 |
+| 0 kg | MoveIt TOTG | 21 to 29 of 60 | 1.8032x to 1.9173x | 59 to 60 of 60 | 1.0398x to 1.0544x | 1 |
+| 0 kg | TOTG, global derating | 0 of 60 | 0.3874x to 0.4051x | 51 to 57 of 60 | 1.0032x to 1.0033x | 1.557 to 1.640 |
+| 0 kg | TOTG, per-axis derating | 0 of 60 | 0.4131x to 0.4470x | 53 to 57 of 60 | 1.0093x to 1.0191x | 1.351 to 1.419 |
+| 0 kg | this plugin | **0 of 60** | 0.9986x | **0 of 60** | 0.9990x to 0.9994x | 1.041 to 1.051 |
 
-On the test set, the plugin is over the limit on none and takes about
-30 % less time than the tuned global derating: its median duration is
-0.699 to 0.722 of TOTG-global's. At 0 kg, the derating tuned for 7 kg
-makes TOTG-global 1.49 to 1.54 times slower than the plugin. Global
-derating, tuned to zero violations on the tuning set, went over on one
-test query in one run (1.031x). Checked every 0.1 ms instead of every
-1 ms, it goes over on up to 2 test queries per run; the plugin, which
-probes every 0.1 ms itself, on none.
+* **Time:** the plugin's median duration at 7 kg is 0.700 to 0.712 of
+  TOTG-global's, about 30 % less. At 0 kg, the derating tuned for 7 kg
+  makes TOTG-global 1.50 to 1.57 times slower than the plugin.
+* **Global derating holds torque.** Checked every 1 ms it was over a
+  torque limit on no test query in any run; in the previous version it
+  was over on one, in one run. Checked every 0.1 ms it is over on one,
+  in one run, at 1.020x. On torque alone, this rerun does not show it
+  going over the way the previous one did.
+* **Its speed excess is real but tiny,** at most 0.33 %. Slowing it down
+  by that much would clear it and cost almost nothing, so read those 51
+  to 57 as the zero tolerance, not as a danger. What derating costs is
+  time.
 
-The per-run numbers, the tuning, an exploratory replan of the tuning
-set and that 0.1 ms check are in
-[docs/derating_controller_results.md](docs/derating_controller_results.md).
-The pre-registration is
+The per-run numbers, what is different from the previous version, an
+exploratory replan of the tuning set and a 0.1 ms check are in
+[docs/torque_and_speed_results.md](docs/torque_and_speed_results.md).
+The previous version, on torque alone and with the tuning, is
+[docs/derating_controller_results.md](docs/derating_controller_results.md);
+its pre-registration is
 [docs/derating_controller_preregistration.md](docs/derating_controller_preregistration.md).
-The first version of this comparison, judged at the 20 ms samples, is
+The first version, judged at the 20 ms samples, is
 [docs/derating_results.md](docs/derating_results.md).
 
-### Fixed: torque between the waypoints
+### Fixed: torque and speed between the waypoints
 
 **The problem.** The plugin's zero used to be checked only at its
 20 ms waypoints. Between them, `joint_trajectory_controller` fits a
@@ -128,16 +148,23 @@ cheaper, but left up to 2 of 60 over when checked every 0.02 ms. The
 library's copy of the quintic matches the controller's compiled code,
 and CI checks that against the controller pinned in `ci/versions.env`.
 
-**The result.** Checked as above, the plugin is now over on 0 of 60 at
-0 and 7 kg in every run.
+**Speed, later.** That recheck looked at torque alone, and could pass a
+motion that was too fast between its waypoints. It now looks at both,
+and slows down by whichever needs more, or refuses if it runs out of
+iterations. The limits are the request's, so a
+`max_velocity_scaling_factor` below 1 holds between the waypoints too.
 
-**The cost**, on the test set:
+**The result.** Checked as above, the plugin is now over neither torque
+limits nor velocity limits on any of the 60, at 0 and at 7 kg, in every run.
+
+**The cost**, on the test set, when the torque part was added:
 
 * **Duration:** the median duration over TOTG rose from 1.074–1.088
   to 1.125–1.146 at 7 kg, about 5 % longer. At 0 kg it rose from
   1.029–1.038 to 1.041–1.051, about 1 %.
 * **Computation:** a median 55 to 71 ms per `adapt()` call (P95 72 to
-  96 ms), up from 44 to 50 ms.
+  96 ms), up from 44 to 50 ms. Measured again with
+  speed checked too: 58 to 73 ms (P95 73 to 92 ms).
 
 **What it still does not cover:**
 
@@ -196,7 +223,7 @@ flowchart TB
         rescale["time rescaling<br/>velocity and acceleration"]
         check["TorqueChecker<br/>every output sample"]
         recheck{"over a limit?"}
-        ctrl["ControllerRecheck<br/>the controller's quintic<br/>between samples, every 0.1 ms"]
+        ctrl["ControllerRecheck<br/>torque and speed on the<br/>controller's quintic, every 0.1 ms"]
         ctrlq{"over a limit?"}
         coll["CollisionChecker<br/>coal; library pipeline only"]
         model["RobotModel<br/>Pinocchio, payload link"]
@@ -236,6 +263,7 @@ bash ci/test.sh                    # every test
 ## Documentation
 
 * [Results inside MoveIt](docs/results.md): the three demo queries, the full torque curves, and the torque recheck.
+* [Judged on torque and on speed](docs/torque_and_speed_results.md): both tables above per run, what changed from the previous version, and the 0.1 ms check.
 * [Against TOTG with derated acceleration, judged on what the controller executes](docs/derating_controller_results.md): per-run tables, the tuning, the replan, the 0.1 ms check; and [its pre-registration](docs/derating_controller_preregistration.md). The first version, judged at the samples: [results](docs/derating_results.md) and [pre-registration](docs/derating_preregistration.md).
 * [Torque between the waypoints, computation time, and the acceleration-by-payload grid](docs/followup_results.md): the check under the controller's interpolation, how the fix probes, where the plugin's fixed overhead comes from, and [the grid's pre-registration](docs/grid_preregistration.md).
 * [Architecture](docs/architecture.md): what the plugin replaces in a stock pipeline.

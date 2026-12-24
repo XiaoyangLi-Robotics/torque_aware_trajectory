@@ -352,6 +352,8 @@ results/                           the recorded run (run 1): tables, and its
 results/curves_executed/           the figures' data: a later plan of the same
                                    queries, judged as the controller executes it,
                                    with the paths recorded
+results/torque_and_speed/          the README's two results tables: five test
+                                   runs, five replans of the tuning set
 results/sweep/run_1..5.csv         all five sweeps, sixty rows each
 results/move_group_run.log         the recorded live run, every node's output
 results/rviz_demo.gif              the recording above

@@ -1,5 +1,5 @@
-trial,method,payload_kg,duration_s,max_utilization,probes,certified,waypoint_max_utilization,waypoints,waypoint_certified
-4,totg,0,1.03165284,1.3280626,1033,no,1.05304038,53,no
-4,torque_aware,0,1.09008845,0.93531864,1146,yes,0.935216833,56,yes
-4,totg,7,1.03165284,3.62285944,1033,no,3.20194719,53,no
-4,torque_aware,7,1.15888437,0.995202338,1217,yes,0.995168586,59,yes
+trial,method,payload_kg,duration_s,max_utilization,probes,certified,waypoint_max_utilization,waypoints,waypoint_certified,max_velocity_fraction
+4,totg,0,1.2073557,0.734464112,1209,yes,0.720506488,62,yes,1.02701055
+4,torque_aware,0,1.29587418,0.685625026,1361,yes,0.685625026,66,yes,0.975697927
+4,totg,7,1.2073557,2.01324958,1209,no,1.97612787,62,no,1.02701055
+4,torque_aware,7,1.36476616,0.944805058,1434,yes,0.943570358,70,yes,0.958362069

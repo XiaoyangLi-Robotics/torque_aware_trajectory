@@ -2,6 +2,11 @@
 
 [Back to the README](../README.md)
 
+> Judged on torque alone, with the plugin as it was. The same
+> comparison with speed judged too, and the plugin that checks it, is in
+> [torque_and_speed_results.md](torque_and_speed_results.md), and those
+> are the numbers the README shows now.
+
 This is the comparison
 [pre-registered here](derating_controller_preregistration.md), run as
 written there except where "Deviations" below says otherwise. It
@@ -96,7 +101,7 @@ Per-run tables at every check are in `test/summary.md`.
 As in the first comparison, the tuning queries were replanned five
 times and timed with the frozen factors. This decides nothing. Its
 TOTG and plugin rows are the numbers the README's first results table
-now shows.
+showed until speed was judged too.
 
 | payload | method | over, (b) | worst, (b) | over, (b-fine) | worst, (b-fine) | median duration / TOTG |
 | --- | --- | --- | --- | --- | --- | --- |

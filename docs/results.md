@@ -85,16 +85,29 @@ is now, and those paths are recorded this time, in
 `ros/torque_aware_demo/results/curves_executed/path_*.csv`, beside the
 curves and the run's log. At 7 kg:
 
-| scene | trial | TOTG duration | ours | peak torque as executed, TOTG | ours | TOTG at its waypoints only |
-| --- | --- | --- | --- | --- | --- | --- |
-| single_box | 7 | 0.702 s | 0.740 s | **227.2%** | 99.9% | 197.2% |
-| large_box | 4 | 1.032 s | 1.159 s | **362.3%** | 99.5% | 320.2% |
-| narrow_passage | 15 | 0.839 s | 1.117 s | **302.8%** | 99.6% | 273.7% |
+| scene | trial | TOTG duration | ours | peak torque as executed, TOTG | ours | TOTG at its waypoints only | peak speed as executed, TOTG | ours |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| single_box | 7 | 0.702 s | 0.749 s | **228.9%** | 98.7% | 197.3% | **102.5%** | 99.9% |
+| large_box | 4 | 1.207 s | 1.365 s | **201.3%** | 94.5% | 197.6% | **102.7%** | 95.8% |
+| narrow_passage | 15 | 0.899 s | 0.996 s | **198.7%** | 99.8% | 165.6% | **100.2%** | 96.4% |
 
-Unloaded, on these plans, TOTG is over the limit as executed on all
-three, at 107.7, 132.8 and 106.5%. At its waypoints alone it is over
-only on `large_box`, at 105.3%. The plugin peaks at 96.7, 93.5 and
-99.8%.
+Unloaded, on these plans, TOTG's torque as executed is over the limit
+only on `single_box`, at 108.3%, and at its waypoints on none. The
+plugin peaks at 95.5, 68.6 and 65.7%.
+
+These replace the figures drawn when the plugin did not yet check its
+speed between the waypoints (commit `3d4672d`). Those were other plans
+of the same queries, on which TOTG peaked at 227.2, 362.3 and 302.8%. On
+`large_box` and `narrow_passage` TOTG looks better here; that is the
+plan, since TOTG has not changed. Timed again on those earlier paths,
+the plugin now differs on two of the three at 7 kg, the two it was too
+fast on:
+
+| earlier path, 7 kg | peak speed, before | now | duration, before | now |
+| --- | --- | --- | --- | --- |
+| single_box | 101.2% | 99.9% | 0.740 s | 0.749 s |
+| large_box | 101.1% | 99.9% | 1.159 s | 1.173 s |
+| narrow_passage | 84.9% | 84.9% | 1.117 s | 1.117 s |
 
 The figures were made with:
 
@@ -137,8 +150,9 @@ The step cannot rescue a path where gravity alone exceeds a limit, since
 no speed helps there, and it does not pretend to: that is still a
 failure, with its own message.
 
-**What the plugin checks.** Torque, and only torque. Collision is
-checked by MoveIt's `ValidateSolution` adapter, which runs after this
+**What the plugin checks.** Torque and speed, at its waypoints and on
+the controller's motion between them. It does not check acceleration
+between them. Collision is checked by MoveIt's `ValidateSolution` adapter, which runs after this
 one against the live planning scene. The near-miss in an earlier live
 run was caught there. The plugin also honours the request's velocity
 and acceleration scaling factors. Those scale the kinematic limits and
