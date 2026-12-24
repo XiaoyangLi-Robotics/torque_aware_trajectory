@@ -84,7 +84,11 @@ struct Payload {
   /// default: a payload without a link is refused, and so is a name that
   /// is not one of the model's links, payload or not.
   std::string link;
-  /// Its centre of mass, in that link's own frame, in metres.
+  /// Its centre of mass, in that link's own frame, in metres. The default
+  /// is that frame's origin, and nothing here can tell it from a value
+  /// that was meant: always set it. A load that is really further out
+  /// usually needs more torque than this would say. The ROS service and plugin
+  /// refuse a payload without one.
   Eigen::Vector3d center_of_mass = {0.0, 0.0, 0.0};
   /// Its inertia about that centre of mass, along the link's axes, per
   /// kilogram: m^2, so that a load of the same shape keeps it whatever

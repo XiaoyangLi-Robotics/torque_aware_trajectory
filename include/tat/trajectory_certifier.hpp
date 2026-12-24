@@ -24,7 +24,7 @@ struct Certificate {
   /// trajectory, not a stopwatch; see TimeParameterizer::Result.
   double duration_before_rescaling = 0.0;
   /// One per arm the trajectory was certified against, in the order
-  /// they were requested -- empty and at rated load, typically.
+  /// they were requested -- empty and loaded, typically.
   std::vector<TorqueCertificate> torque;
   /// The velocity limits it was timed for and is held to: the request's,
   /// scaled down if the request said so.

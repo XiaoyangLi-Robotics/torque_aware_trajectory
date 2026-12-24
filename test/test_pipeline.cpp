@@ -52,7 +52,7 @@ struct VerdictDisagreement {
 
 /// The whole pipeline, from the planner's path to a verdict: our own
 /// spline fit, our own grid, the solver, our parametrizer, the time
-/// rescaling, then certification at empty and at rated load.
+/// rescaling, then certification empty and at 7 kg.
 ///
 /// Nothing here is taken from the golden data except the inputs the
 /// prototype was given -- the path, the limits, the sampling period and

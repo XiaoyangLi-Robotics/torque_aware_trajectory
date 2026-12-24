@@ -18,7 +18,7 @@ constexpr double kTorqueFloor = 1.0;  // Nm
 
 // Agreed after measuring, not guessed. The solver agreed on duration to
 // 2.4e-7 relative and on torque to 1.2e-2 Nm on the empty arm and
-// 3.3e-2 Nm at rated load, so these leave four times the headroom. A
+// 3.3e-2 Nm at 7 kg, so these leave four times the headroom. A
 // torque passes on either count: the relative figure is meaningless
 // where the torque is near zero, and the absolute one where it is near
 // 300 Nm.

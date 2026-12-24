@@ -70,7 +70,7 @@ std::optional<SpeedViolation> firstOverSpeed(const Eigen::VectorXd &times,
 /// The torque constraint inside the time parameterization answers that
 /// for the arm it was given. This answers it again afterwards, on the
 /// sampled trajectory, for any arm: the same motion certified empty and
-/// at rated load, which is the question a cell integrator actually has.
+/// loaded, which is the question a cell integrator actually has.
 ///
 /// Each sample is judged by itself. Whether one can follow the other in
 /// the time between them is not looked at; ControllerRecheck and
