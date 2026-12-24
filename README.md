@@ -281,5 +281,5 @@ bash ci/test.sh                    # every test
 
 The code, configuration and documentation written for this repository
 are under the BSD 3-Clause licence; see [LICENSE](LICENSE). The files
-under `models/kuka_iiwa/` are third-party and keep their own licences;
+under `models/` are third-party and keep their own licences;
 see [docs/provenance.md](docs/provenance.md).

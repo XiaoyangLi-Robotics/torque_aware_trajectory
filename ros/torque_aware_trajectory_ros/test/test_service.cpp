@@ -221,6 +221,85 @@ TEST(Service, CertifiesTheArmItsLimitsAreFor) {
             (std::vector<double>{176, 176, 110, 110, 110, 40, 40}));
 }
 
+/// A second arm: a UR5 with 3 kg. Its joints are sent in alphabetical
+/// order, as joint_state_broadcaster publishes them, which is not the
+/// order they have on the arm. The limits it is held to are Universal
+/// Robots', written down again here.
+TEST(Service, CertifiesAUr5WithThreeKilogramsByItsOwnLimits) {
+  const std::string share = TAT_MODEL_DIR;
+  const std::string urdf = read(share + "/models/ur5/ur5.urdf");
+  const std::string load =
+      "    inertia_yaml: urdf\n    end_effector_link: tool0\n"
+      "    payload_kg: 3.0\n" + kOffset;
+  {
+    Service wrong(urdf, limitsFile(kukaLimits()) + load);
+    EXPECT_FALSE(wrong.ready()) << "a UR5 with the KUKA's limits started";
+  }
+  Service service(urdf, limitsFile(share + "/config/ur5_limits.yaml") + load);
+  ASSERT_TRUE(service.ready()) << service.log();
+
+  const std::vector<std::pair<std::string, double>> own = {
+      {"elbow_joint", 150},   {"shoulder_lift_joint", 150},
+      {"shoulder_pan_joint", 150}, {"wrist_1_joint", 28},
+      {"wrist_2_joint", 28},  {"wrist_3_joint", 28}};
+  CertifyTrajectory::Request request;
+  for (const auto &[joint, limit] : own)
+    request.trajectory.joint_names.push_back(joint);
+  for (const std::vector<double> &positions :
+       {std::vector<double>{1.8, -1.6, 0.0, -1.8, -1.57, 0.0},
+        std::vector<double>{1.1, -1.0, 0.7, -1.5, -1.2, 0.5},
+        std::vector<double>{0.4, -0.4, 1.4, -1.2, -0.8, 1.0}}) {
+    trajectory_msgs::msg::JointTrajectoryPoint point;
+    point.positions = positions;
+    request.trajectory.points.push_back(point);
+  }
+  const auto planned = service.ask(request);
+  ASSERT_TRUE(planned.certified) << planned.message;
+  ASSERT_TRUE(planned.certified_retimed);
+  ASSERT_EQ(planned.joint_names.size(), own.size());
+  for (std::size_t axis = 0; axis < own.size(); ++axis) {
+    const auto limit = std::find_if(own.begin(), own.end(), [&](const auto &o) {
+      return o.first == planned.joint_names[axis];
+    });
+    ASSERT_NE(limit, own.end()) << planned.joint_names[axis];
+    EXPECT_EQ(planned.torque_limit_nm[axis], limit->second) << limit->first;
+    EXPECT_LE(planned.peak_torque_nm[axis], limit->second) << limit->first;
+  }
+
+  // The timing it gave passes as it is. Run half as fast again, it is over
+  // a limit that is this arm's, on a joint that is this arm's.
+  request.trajectory = planned.retimed;
+  request.retime = false;
+  EXPECT_TRUE(service.ask(request).certified);
+  constexpr double faster = 1.5;
+  for (auto &point : request.trajectory.points) {
+    const auto time =
+        rclcpp::Duration(point.time_from_start).seconds() / faster;
+    point.time_from_start = rclcpp::Duration::from_seconds(time);
+    for (double &velocity : point.velocities) velocity *= faster;
+    for (double &acceleration : point.accelerations)
+      acceleration *= faster * faster;
+  }
+  const auto refused = service.ask(request);
+  EXPECT_FALSE(refused.certified);
+  ASSERT_FALSE(refused.first_violations.empty());
+  bool torque_seen = false;
+  for (const auto &violation : refused.first_violations) {
+    const auto limit = std::find_if(own.begin(), own.end(), [&](const auto &o) {
+      return o.first == violation.joint;
+    });
+    ASSERT_NE(limit, own.end()) << violation.joint;
+    if (violation.kind == "torque") {
+      torque_seen = true;
+      EXPECT_EQ(violation.limit, limit->second) << violation.joint;
+    } else {
+      EXPECT_EQ(violation.kind, "speed");
+      EXPECT_NEAR(violation.limit, M_PI, 1e-6) << violation.joint;
+    }
+  }
+  EXPECT_TRUE(torque_seen) << refused.message;
+}
+
 /// The shipped configuration names no arm, so on its own it is not enough
 /// to start with: there are no KUKA limits to fall back to.
 TEST(Service, DoesNotStartWithoutLimits) {

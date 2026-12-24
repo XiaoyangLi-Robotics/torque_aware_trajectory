@@ -79,8 +79,8 @@ is one reason; two more are specific to this code:
 
 `ci/test.sh` runs all of them.
 
-`ctest` runs fourteen in the library, and `colcon test` another 90 cases
-in the wrapper package, ten of them launching its launch file, and 11 in
+`ctest` runs fifteen in the library, and `colcon test` another 93 cases
+in the wrapper package, eleven of them launching its launch file, and 11 in
 the demo package. Three of the demo's
 are built only where `joint_trajectory_controller` is installed, which
 CI and the Docker image now do. Four of the library's check
@@ -88,7 +88,8 @@ one thing each against the prototype -- the spline fit, inverse
 dynamics, the time-rescaling loop, and the feasibility rules -- three
 check the pipeline, two check the rechecks, which the prototype does
 not have, three check what is put in, limits, numbers and payload, one checks where
-a violation is said to begin, and one the payloads a motion allows:
+a violation is said to begin, one the payloads a motion allows, and one
+certifies a second arm:
 
 | test | what it holds to account |
 |---|---|
@@ -106,6 +107,7 @@ a violation is said to begin, and one the payloads a motion allows:
 | `payload` | a payload hangs on a link the arm has, and ends up in the right place when that link is away from its joint and turned against it; torque is linear in its mass, and within 1e-10 Nm of what the URDF parser makes of the same load written into the URDF; a 5 kg tool in the URDF is the same as that tool carried, with and without an inertia file; inertias that are missing, negative, impossible or another arm's are refused |
 | `first_violation` | the first moment over a torque or speed limit, or at which velocity steps, is the earliest and not the worst, and there is one exactly when the trajectory fails at that tolerance |
 | `payload_range` | the masses that pass on a fixed timing: both ends pass and 3e-6 beyond them does not, every mass of a scan is judged as the range says, a counterweight gives a lower end above zero, and no payload, no upper bound and too fast are told apart |
+| `ur5` | a Universal Robots UR5 with 3 kg: its torque stretched out level is what a hand calculation gives, the KUKA's limits are refused for it, a timing is certified within 150, 150, 150, 28, 28 and 28 Nm and 180 deg/s, all written down again in the test, and the same motion run faster is refused at one of those. The service, the plugin and the launch file are each tested with the same arm |
 
 The demo package's `test_controller_quintic` checks the library's
 quintic, cubic and straight line against the controller's own compiled

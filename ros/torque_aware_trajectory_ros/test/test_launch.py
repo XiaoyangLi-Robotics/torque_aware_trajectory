@@ -106,6 +106,18 @@ def test_the_default_arm_starts(launch):
     assert "centre of mass at (0, 0, 0.05) m" in outcome.text
 
 
+def test_a_ur5_starts_with_what_belongs_to_it(launch):
+    outcome = launch(
+        urdf=os.path.join(LIBRARY, "models", "ur5", "ur5.urdf"),
+        limits_yaml=os.path.join(LIBRARY, "config", "ur5_limits.yaml"),
+        inertia_yaml="urdf", end_effector_link="tool0", payload_kg=3.0,
+        payload_offset_m="[0, 0, 0.05]")
+    assert outcome.ready, outcome.text
+    assert "default payload 3.000 kg" in outcome.text
+    assert "Universal Robots" in outcome.text
+    assert "KUKA" not in outcome.text
+
+
 def test_another_urdf_needs_limits(launch, same_names):
     refused_before_starting(
         launch(urdf=same_names, inertia_yaml="urdf", payload_kg=0.0),

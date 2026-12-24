@@ -1,0 +1,45 @@
+# Per-axis limits for the Universal Robots UR5 (CB3), in the format of
+# kuka_iiwa_limits.yaml. This is the second arm the tests certify, and an
+# example of what another arm needs.
+robot:
+  model: ur5/ur5.urdf
+  source: >-
+    torque: Universal Robots, "Max. joint torques", UR5; velocity: UR5 User
+    Manual, UR5/CB3, version 3.13, as recorded in ur_description 3.6.1
+
+  # torque_limit_nm: Universal Robots' support article "Max. joint
+  # torques", https://www.universal-robots.com/articles/ur/robot-care-maintenance/max-joint-torques-cb3-and-e-series/
+  # The same six numbers are in ur_description's
+  # config/ur5/joint_limits.yaml. A published maximum: as with the
+  # KUKA's, nothing says it can be sustained indefinitely.
+  #
+  # velocity_limit_rad_s: 180 deg/s on every joint, from
+  # config/ur5/joint_limits.yaml in ur_description 3.6.1, which cites the
+  # UR5 User Manual. The manual itself was not checked again here.
+  #
+  # dry_friction_nm: zero, because no measured value is known.
+  joints:
+    - name: shoulder_pan_joint
+      velocity_limit_rad_s: 3.141593  # 180 deg/s
+      torque_limit_nm: 150.0
+      dry_friction_nm: 0.0
+    - name: shoulder_lift_joint
+      velocity_limit_rad_s: 3.141593  # 180 deg/s
+      torque_limit_nm: 150.0
+      dry_friction_nm: 0.0
+    - name: elbow_joint
+      velocity_limit_rad_s: 3.141593  # 180 deg/s
+      torque_limit_nm: 150.0
+      dry_friction_nm: 0.0
+    - name: wrist_1_joint
+      velocity_limit_rad_s: 3.141593  # 180 deg/s
+      torque_limit_nm: 28.0
+      dry_friction_nm: 0.0
+    - name: wrist_2_joint
+      velocity_limit_rad_s: 3.141593  # 180 deg/s
+      torque_limit_nm: 28.0
+      dry_friction_nm: 0.0
+    - name: wrist_3_joint
+      velocity_limit_rad_s: 3.141593  # 180 deg/s
+      torque_limit_nm: 28.0
+      dry_friction_nm: 0.0

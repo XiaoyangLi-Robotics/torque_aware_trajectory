@@ -146,7 +146,7 @@ if(TAT_BUILD_TESTS)
   foreach(name spline inverse_dynamics time_rescaler parameterization_strict
                pipeline collision feasibility torque_recheck
                controller_interpolation limits refusals payload
-             first_violation payload_range)
+             first_violation payload_range ur5)
     add_executable(test_${name} test/test_${name}.cpp)
     target_link_libraries(test_${name} PRIVATE
       tat_test_support GTest::gtest GTest::gtest_main)

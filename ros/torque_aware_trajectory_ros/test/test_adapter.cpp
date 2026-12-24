@@ -458,6 +458,123 @@ TEST(Adapter, RefusesAPlanWithAWaypointThatIsNotANumber) {
   }
 }
 
+/// A second arm: a UR5 with 3 kg, six joints and its flange on a fixed
+/// link. The plan it hands back is judged here against Universal Robots'
+/// numbers, written down again, not against what the plugin was given.
+/// The file that holds them is read by the plugin, and the KUKA's beside
+/// it is refused. The first motion is held back by a 150 Nm joint. The
+/// second is held back by a wrist: the same load half a metre out, and
+/// only the wrist turning.
+TEST(Adapter, TimesAUr5WithThreeKilogramsByItsOwnLimits) {
+  const std::string share = TAT_MODEL_DIR;
+  const std::string description = read(share + "/models/ur5/ur5.urdf");
+  const auto urdf = urdf::parseURDF(description);
+  ASSERT_TRUE(urdf);
+  auto srdf = std::make_shared<srdf::Model>();
+  ASSERT_TRUE(srdf->initString(
+      *urdf, "<robot name=\"ur5\"><group name=\"manipulator\"><chain "
+             "base_link=\"base_link\" tip_link=\"tool0\"/></group></robot>"));
+  const auto model = std::make_shared<moveit::core::RobotModel>(urdf, srdf);
+  const std::vector<std::vector<double>> reach = {
+      {0.0, -1.6, 1.8, -1.8, -1.57, 0.0},
+      {0.7, -1.0, 1.1, -1.5, -1.2, 0.5},
+      {1.4, -0.4, 0.4, -1.2, -0.8, 1.0}};
+  Loader loader;
+  static int counter = 0;
+  const auto timed = [&](const std::string &limits, double payload_kg,
+                         const std::vector<std::vector<double>> &path,
+                         double offset) {
+    rclcpp::NodeOptions options;
+    options.parameter_overrides(
+        {rclcpp::Parameter("robot_description", description),
+         rclcpp::Parameter("limits_yaml", share + "/config/" + limits),
+         rclcpp::Parameter("inertia_yaml", "urdf"),
+         rclcpp::Parameter("end_effector_link", "tool0"),
+         rclcpp::Parameter("payload_kg", payload_kg),
+         rclcpp::Parameter("payload_offset_m",
+                           std::vector<double>{0.0, 0.0, offset}),
+         rclcpp::Parameter("acceleration_limit_rad_s2", 60.0)});
+    auto adapter = loader.load();
+    adapter->initialize(std::make_shared<rclcpp::Node>(
+                            "ur5_test_" + std::to_string(counter++), options),
+                        "");
+    planning_interface::MotionPlanRequest request;
+    request.group_name = "manipulator";
+    planning_interface::MotionPlanResponse response;
+    response.trajectory = plannedPath(model, path);
+    response.error_code = moveit::core::MoveItErrorCode::SUCCESS;
+    adapter->adapt(planning_scene::PlanningSceneConstPtr(), request,
+                   response);
+    return response;
+  };
+
+  EXPECT_EQ(timed("kuka_iiwa_limits.yaml", 3.0, reach, 0.05).error_code.val,
+            moveit_msgs::msg::MoveItErrorCodes::FAILURE);
+  const auto loaded = timed("ur5_limits.yaml", 3.0, reach, 0.05);
+  const auto empty = timed("ur5_limits.yaml", 0.0, reach, 0.05);
+  ASSERT_EQ(loaded.error_code.val, moveit_msgs::msg::MoveItErrorCodes::SUCCESS);
+  ASSERT_EQ(empty.error_code.val, moveit_msgs::msg::MoveItErrorCodes::SUCCESS);
+  EXPECT_GT(loaded.trajectory->getDuration(), empty.trajectory->getDuration());
+
+  const std::vector<std::string> joints = {
+      "shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
+      "wrist_1_joint",      "wrist_2_joint",       "wrist_3_joint"};
+  const Eigen::VectorXd torque =
+      (Eigen::VectorXd(6) << 150, 150, 150, 28, 28, 28).finished();
+  const Eigen::VectorXd speed = Eigen::VectorXd::Constant(6, M_PI);
+  // The largest share of each joint's torque limit on what the controller
+  // executes, having checked that none of them, nor of the speed, is over.
+  const auto shares = [&](const robot_trajectory::RobotTrajectory &plan,
+                          double offset) -> Eigen::VectorXd {
+    const auto arm = tat::RobotModel::fromXml(
+        description,
+        tat::Limits::checked(joints, speed, torque, "Universal Robots"),
+        {3.0, "tool0", {0.0, 0.0, offset}});
+    const int points = static_cast<int>(plan.getWayPointCount());
+    tat::SampledTrajectory waypoints;
+    waypoints.times.resize(points);
+    for (auto *field : {&waypoints.positions, &waypoints.velocities,
+                        &waypoints.accelerations})
+      field->resize(points, 6);
+    for (int row = 0; row < points; ++row) {
+      const auto &state = plan.getWayPoint(row);
+      waypoints.times[row] = plan.getWayPointDurationFromStart(row);
+      for (int axis = 0; axis < 6; ++axis) {
+        const std::string &joint = joints[axis];
+        waypoints.positions(row, axis) = state.getVariablePosition(joint);
+        waypoints.velocities(row, axis) = state.getVariableVelocity(joint);
+        waypoints.accelerations(row, axis) =
+            state.getVariableAcceleration(joint);
+      }
+    }
+    const auto motion = tat::controllerMotion(
+        waypoints, tat::probesFor(waypoints, tat::Probing{1e-4, false}));
+    EXPECT_LE(tat::maxVelocityFraction(motion.velocities, speed), 1.0);
+    Eigen::VectorXd share = Eigen::VectorXd::Zero(6);
+    for (int row = 0; row < motion.positions.rows(); ++row)
+      share = share.cwiseMax(
+          arm.inverseDynamics(motion.positions.row(row).transpose(),
+                              motion.velocities.row(row).transpose(),
+                              motion.accelerations.row(row).transpose())
+              .cwiseAbs()
+              .cwiseQuotient(torque));
+    EXPECT_LE(share.maxCoeff(), 1.0) << share.transpose();
+    return share;
+  };
+  const Eigen::VectorXd reaching = shares(*loaded.trajectory, 0.05);
+  EXPECT_GT(reaching.head(3).maxCoeff(), 0.9) << reaching.transpose();
+
+  const auto flick = timed("ur5_limits.yaml", 3.0,
+                           {{0.0, -1.6, 1.8, -1.8, -1.57, 0.0},
+                            {0.0, -1.6, 1.8, -1.3, -1.57, 0.0},
+                            {0.0, -1.6, 1.8, -0.8, -1.57, 0.0}},
+                           0.5);
+  ASSERT_EQ(flick.error_code.val, moveit_msgs::msg::MoveItErrorCodes::SUCCESS);
+  const Eigen::VectorXd flicking = shares(*flick.trajectory, 0.5);
+  EXPECT_GT(flicking.tail(3).maxCoeff(), 0.9) << flicking.transpose();
+}
+
+/// The plugin's half of the rule that limits belong to named joints:
 /// The plugin's half of the rule that limits belong to named joints:
 /// a plan for an arm it was given no limits for is refused, not timed
 /// against somebody else's.

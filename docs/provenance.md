@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-The arm model is vendored under `models/kuka_iiwa/`.
+Two arm models are vendored. The KUKA is under `models/kuka_iiwa/`.
 `models/kuka_iiwa/PROVENANCE.md` has the details. In short:
 
 * `model.urdf` and `meshes/` are copied verbatim from **pybullet_data**,
@@ -22,5 +22,14 @@ The arm model is vendored under `models/kuka_iiwa/`.
   every axis. They are not used. The limits in `config/` are KUKA's
   published figures, with their sources cited in the file.
 
-KUKA and LBR iiwa are KUKA's names for its robot. This project is not
-affiliated with or endorsed by KUKA.
+The UR5 is under `models/ur5/`, and is what the tests use as a second
+arm. `models/ur5/PROVENANCE.md` has the details. In short:
+
+* `ur5.urdf` was made from Universal Robots' own **ur_description** 3.6.1
+  with xacro, and then had its geometry taken out. There are no meshes.
+* It is under that package's BSD 3-Clause licence, `models/ur5/LICENSE`.
+* Its limits in `config/ur5_limits.yaml` are Universal Robots' published
+  figures, with their sources cited in the file.
+
+KUKA and LBR iiwa are KUKA's names for its robot, and UR5 is Universal
+Robots'. This project is not affiliated with or endorsed by either.
