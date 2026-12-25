@@ -83,7 +83,8 @@ or in speed:
 
 ## Exploratory: the tuning set, replanned
 
-The TOTG and plugin rows are the README's first results table.
+The TOTG and plugin rows are the first results table of
+[measurements.md](measurements.md).
 
 | payload | method | over torque, (b) | worst torque, (b) | over speed, (b) | worst speed, (b) | either, (b) | median duration / TOTG |
 | --- | --- | --- | --- | --- | --- | --- | --- |

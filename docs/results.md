@@ -74,7 +74,7 @@ from that method's waypoints: its interpolation between them, every
 1 ms and at every waypoint, through the library's copy of the
 controller's code, which CI checks against the compiled controller.
 The peak and the verdict in each panel's title are judged on that
-motion. The README shows the `large_box` query at 7 kg only, as the
+motion. [measurements.md](measurements.md) and the README show the `large_box` query at 7 kg only, as the
 highest of the seven axes at each instant.
 
 These are the same three queries as the table above, but not the same
